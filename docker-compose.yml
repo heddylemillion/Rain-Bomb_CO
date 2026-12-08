@@ -31,17 +31,22 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
       POSTGRES_DB: ${POSTGRES_DB:?Copy .env.example to .env first}
     ports:
+      # POSTGRES_PORT is the port on the host. Inside the compose network the database
+      # is always db:5432.
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       # -h 127.0.0.1 forces TCP. The temporary server that runs the init scripts listens
       # on a unix socket only, so this cannot pass before the extensions exist.
+      # Health checks here run every start_interval until the service is healthy, then
+      # every interval; the long interval keeps `docker compose logs` readable.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
-      interval: 5s
+      interval: 30s
       timeout: 3s
-      retries: 20
-      start_period: 20s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
 
   backend:
     build: ./backend
@@ -62,10 +67,11 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
-      interval: 5s
+      interval: 30s
       timeout: 3s
-      retries: 20
-      start_period: 20s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
 
   worker:
     build: ./backend
@@ -98,10 +104,12 @@ services:
       - frontend_next:/app/.next
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
-      interval: 10s
+      interval: 30s
       timeout: 10s
-      retries: 12
-      start_period: 30s
+      retries: 5
+      # Long enough for a first start that still has to download dependencies.
+      start_period: 120s
+      start_interval: 3s
 
 volumes:
   pgdata:

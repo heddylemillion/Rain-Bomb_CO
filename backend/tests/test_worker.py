@@ -31,6 +31,9 @@ def test_worker_idles_then_exits_zero_on_sigterm() -> None:
                 proc.send_signal(signal.SIGTERM)
         assert proc.wait(timeout=10) == 0
         assert any("worker stopped" in line for line in lines)
+        # Logged under the module's real name, not "__main__", so that settings applied
+        # to the "app" logger tree reach the worker too.
+        assert any("app.workers.scheduler worker started" in line for line in lines)
     finally:
         watchdog.cancel()
         proc.kill()

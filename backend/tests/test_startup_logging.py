@@ -1,28 +1,38 @@
 import logging
-from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import get_settings
+from app.core.logging import configure_logging
 from app.main import app
 
 
-@pytest.fixture
-def restore_root_logger() -> Iterator[None]:
-    root = logging.getLogger()
-    level, handlers = root.level, root.handlers[:]
-    yield
-    root.setLevel(level)
-    root.handlers[:] = handlers
-    get_settings.cache_clear()
-
-
 def test_api_startup_sets_the_root_log_level_from_settings(
-    monkeypatch: pytest.MonkeyPatch, restore_root_logger: None
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
-    get_settings.cache_clear()
 
     with TestClient(app):
         assert logging.getLogger().level == logging.DEBUG
+
+
+def test_log_capture_still_works_after_api_startup(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("LOG_LEVEL", "INFO")
+
+    with TestClient(app):
+        logging.getLogger("app.probe").info("recorded after startup")
+
+    assert "recorded after startup" in caplog.text
+
+
+def test_configuring_logging_twice_writes_each_record_once(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging("INFO")
+    configure_logging("INFO")
+
+    logging.getLogger("app.probe").info("only once")
+
+    assert capsys.readouterr().err.count("only once") == 1

@@ -1,0 +1,3 @@
+# The only image built from the repo root is `db`, and its inline Dockerfile copies
+# nothing from the build context. Keep everything out, .env above all.
+*

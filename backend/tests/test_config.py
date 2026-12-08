@@ -24,6 +24,19 @@ def test_settings_read_the_shared_env_file_and_ignore_other_services_keys(tmp_pa
     assert Settings(_env_file=env_file).log_level == "DEBUG"
 
 
+def test_log_level_is_accepted_in_any_letter_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_LEVEL", "info")
+
+    assert Settings(_env_file=None).log_level == "INFO"
+
+
+def test_blank_log_level_falls_back_to_the_default(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("LOG_LEVEL=\n")
+
+    assert Settings(_env_file=env_file).log_level == "INFO"
+
+
 def test_unknown_log_level_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOG_LEVEL", "LOUD")
 

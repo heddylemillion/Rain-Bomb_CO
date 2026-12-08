@@ -12,7 +12,8 @@ from types import FrameType
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
-logger = logging.getLogger(__name__)
+# Named explicitly: run with `python -m`, this module's __name__ is "__main__".
+logger = logging.getLogger("app.workers.scheduler")
 
 
 def main() -> None:

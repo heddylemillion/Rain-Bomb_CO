@@ -17,3 +17,5 @@ __pycache__/
 # Node / Next.js
 node_modules/
 .next/
+# Created by the Next.js dev server when it runs in Docker (telemetry preferences).
+frontend/cache/
