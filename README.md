@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Rain Burst Early Warning
 
 Web-App (PWA) แจ้งเตือนความเสี่ยงน้ำท่วมจาก "ฝนระเบิด" รายตำบล
@@ -148,3 +149,7 @@ Homebrew จะแจ้งให้เพิ่ม `cliPluginsExtraDirs` ใน
 
 - หลังรีบูตเครื่องต้อง `colima start` ก่อนใช้ `docker`
 - ถอนออก: `colima delete` แล้ว `brew uninstall colima lima docker docker-compose docker-buildx`
+=======
+# Rain-Bomb_CO
+
+>>>>>>> ac810ebe01110c944bc2d98af1c87292712d4167
