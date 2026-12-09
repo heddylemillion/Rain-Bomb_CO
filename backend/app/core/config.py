@@ -48,6 +48,37 @@ class Settings(BaseSettings):
     # Scenario of the mock adapter: normal or rain_bomb. The worker's --scenario overrides it.
     mock_scenario: Literal["normal", "rain_bomb"] = "normal"
 
+    # Web Push (VAPID). Generate a pair with `python -m app.scripts.generate_vapid`. Without
+    # both keys alerts are still raised and stored, but nothing is pushed.
+    vapid_public_key: str = ""
+    vapid_private_key: SecretStr = SecretStr("")
+    # Contact the push services may use about this sender: mailto: or https:. The default is
+    # a placeholder that must be replaced before testing on real phones.
+    vapid_subject: str = "mailto:alerts@example.invalid"
+
+    # Alert policy (CLAUDE.md section 7, services/alerts/policy.py).
+    # Urgent (high) alerts wait for a person to approve them.
+    urgent_requires_approval: bool = True
+    # No new alert of the same tier for the same area within this many minutes.
+    alert_cooldown_minutes: int = Field(default=60, ge=0)
+    # A tier only drops once the score is this many points below the tier's threshold.
+    alert_hysteresis_points: int = Field(default=5, ge=0)
+    # An urgent alert nobody acknowledged on a device is pushed there again after this many
+    # minutes, at most MAX_RESENDS times (failed attempts included).
+    ack_resend_minutes: int = Field(default=10, gt=0)
+    max_resends: int = Field(default=3, ge=0)
+    # How long a push service keeps a notification for a phone that is offline (seconds).
+    # ASSUMPTION: one hour; an alert in force is shown again when the app is next opened.
+    # 2419200 (28 days) is the longest that push services accept.
+    push_ttl_seconds: int = Field(default=3600, ge=0, le=2_419_200)
+    # Hosts a push subscription's endpoint may point at, comma-separated; "*.example.com"
+    # means any subdomain of example.com. Subscriptions to any other host are refused, so
+    # the dispatcher can only ever POST to a push service.
+    push_endpoint_hosts: str = (
+        "fcm.googleapis.com,updates.push.services.mozilla.com,web.push.apple.com,"
+        "*.notify.windows.com"
+    )
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _accept_any_letter_case(cls, value: object) -> object:
@@ -57,6 +88,13 @@ class Settings(BaseSettings):
     def ingest_adapter_names(self) -> tuple[str, ...]:
         """INGEST_ADAPTERS split into names, blanks dropped."""
         return tuple(name.strip() for name in self.ingest_adapters.split(",") if name.strip())
+
+    @property
+    def push_endpoint_host_patterns(self) -> tuple[str, ...]:
+        """PUSH_ENDPOINT_HOSTS split into lower-case host patterns, blanks dropped."""
+        return tuple(
+            host.strip().lower() for host in self.push_endpoint_hosts.split(",") if host.strip()
+        )
 
     @property
     def database_url(self) -> URL:

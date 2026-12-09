@@ -1,15 +1,21 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import {
+  type AckResponse,
   type ActiveAlerts,
   ApiError,
   type AreaCollection,
   type AreaDetail,
   createApiClient,
+  type PushSubscribeRequest,
+  type PushSubscribeResponse,
+  type PushTestResponse,
+  type PushUnsubscribeResponse,
   type RiskDetail,
   type RiskHistory,
   type RiskLatestResponse,
   type StatusResponse,
+  type VapidPublicKey,
 } from "@/lib/api";  // through the @/ alias, as app code imports it
 
 const BASE = "http://api.test";
@@ -52,11 +58,114 @@ describe("paths", () => {
       "/api/v1/alerts/active",
     ],
     ["getStatus", (c: ReturnType<typeof setup>["client"]) => c.getStatus(), "/api/v1/status"],
+    [
+      "getVapidPublicKey",
+      (c: ReturnType<typeof setup>["client"]) => c.getVapidPublicKey(),
+      "/api/v1/push/vapid-public-key",
+    ],
   ])("%s calls %s", async (_name, run, path) => {
     const { client, call } = setup();
     await run(client);
     expect(call().url).toBe(`${BASE}${path}`);
     expect(call().init.method).toBe("GET");
+  });
+});
+
+const SUBSCRIPTION: PushSubscribeRequest = {
+  endpoint: "https://fcm.googleapis.com/fcm/send/abc",
+  keys: { p256dh: "BPubKey", auth: "authSecret" },
+  area_ids: [990101],
+};
+
+describe("write requests", () => {
+  function sent(call: ReturnType<ReturnType<typeof setup>["call"]>) {
+    const headers = new Headers(call.init.headers);
+    return {
+      method: call.init.method,
+      url: call.url,
+      contentType: headers.get("content-type"),
+      accept: headers.get("accept"),
+      body: call.init.body === undefined ? undefined : JSON.parse(String(call.init.body)),
+    };
+  }
+
+  it("acknowledges an alert with this device's endpoint", async () => {
+    const { client, call } = setup(jsonResponse({ alert_id: 12, recorded: true, acked_at: null }));
+    await client.ackAlert(12, { endpoint: SUBSCRIPTION.endpoint });
+    expect(sent(call())).toEqual({
+      method: "POST",
+      url: `${BASE}/api/v1/alerts/12/ack`,
+      contentType: "application/json",
+      accept: "application/json",
+      body: { endpoint: SUBSCRIPTION.endpoint },
+    });
+  });
+
+  it("acknowledges an alert without an endpoint", async () => {
+    const { client, call } = setup();
+    await client.ackAlert(12);
+    expect(sent(call()).body).toEqual({});
+  });
+
+  it("subscribes with the subscription and the tambons", async () => {
+    const { client, call } = setup(jsonResponse({ area_ids: [990101], created: true }));
+    await expect(client.subscribePush(SUBSCRIPTION)).resolves.toEqual({
+      area_ids: [990101],
+      created: true,
+    });
+    expect(sent(call())).toMatchObject({
+      method: "POST",
+      url: `${BASE}/api/v1/push/subscribe`,
+      contentType: "application/json",
+      body: SUBSCRIPTION,
+    });
+  });
+
+  it("unsubscribes with DELETE and a body", async () => {
+    const { client, call } = setup(jsonResponse({ deleted: true }));
+    await client.unsubscribePush({ endpoint: SUBSCRIPTION.endpoint });
+    expect(sent(call())).toMatchObject({
+      method: "DELETE",
+      url: `${BASE}/api/v1/push/subscribe`,
+      body: { endpoint: SUBSCRIPTION.endpoint },
+    });
+  });
+
+  it("asks for a test push", async () => {
+    const { client, call } = setup(jsonResponse({ sent_at: "2026-12-09T10:07:00Z" }));
+    await client.sendTestPush({ endpoint: SUBSCRIPTION.endpoint });
+    expect(sent(call())).toMatchObject({
+      method: "POST",
+      url: `${BASE}/api/v1/push/test`,
+      body: { endpoint: SUBSCRIPTION.endpoint },
+    });
+  });
+
+  it("sends no body and no content type with a GET", async () => {
+    const { client, call } = setup();
+    await client.getVapidPublicKey();
+    expect(sent(call())).toMatchObject({ method: "GET", contentType: null, body: undefined });
+  });
+
+  it("names the method in errors", async () => {
+    const detail = "the push service no longer knows this subscription";
+    const { client } = setup(jsonResponse({ detail }, { status: 410 }));
+    const error = (await client
+      .sendTestPush({ endpoint: SUBSCRIPTION.endpoint })
+      .catch((e: unknown) => e)) as ApiError;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 410, method: "POST", detail });
+    expect(error.message).toBe(`POST ${BASE}/api/v1/push/test failed: 410 ${detail}`);
+  });
+
+  it("keeps the caller's options but always sets the method", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => jsonResponse({}));
+    const client = createApiClient({ baseUrl: BASE, fetch, init: { headers: { "x-client": "web" } } });
+    await client.ackAlert(1, {}, { method: "GET", keepalive: true });
+    const init = fetch.mock.calls[0][1] ?? {};
+    expect(init.method).toBe("POST");
+    expect(init.keepalive).toBe(true);
+    expect(new Headers(init.headers).get("x-client")).toBe("web");
   });
 });
 
@@ -210,8 +319,30 @@ describe("types", () => {
     expectTypeOf(client.getRiskHistory).returns.resolves.toEqualTypeOf<RiskHistory>();
     expectTypeOf(client.getActiveAlerts).returns.resolves.toEqualTypeOf<ActiveAlerts>();
     expectTypeOf(client.getStatus).returns.resolves.toEqualTypeOf<StatusResponse>();
+    expectTypeOf(client.getVapidPublicKey).returns.resolves.toEqualTypeOf<VapidPublicKey>();
+    expectTypeOf(client.subscribePush).returns.resolves.toEqualTypeOf<PushSubscribeResponse>();
+    expectTypeOf(client.unsubscribePush).returns.resolves.toEqualTypeOf<PushUnsubscribeResponse>();
+    expectTypeOf(client.sendTestPush).returns.resolves.toEqualTypeOf<PushTestResponse>();
+    expectTypeOf(client.ackAlert).returns.resolves.toEqualTypeOf<AckResponse>();
+    expectTypeOf<ActiveAlerts["items"][number]["actions_th"]>().toEqualTypeOf<string[]>();
     expectTypeOf<RiskDetail["computed_at"]>().toEqualTypeOf<string>();
     expectTypeOf<RiskDetail["is_simulated"]>().toEqualTypeOf<boolean>();
     expectTypeOf<RiskDetail["is_stale"]>().toEqualTypeOf<boolean>();
+  });
+
+  it("checks request bodies against the generated schema", () => {
+    const client = createApiClient({ baseUrl: BASE, fetch: vi.fn() });
+    // Checked by `pnpm typecheck` only; the calls are never made.
+    const never = () => {
+      // @ts-expect-error -- keys and area_ids are required
+      void client.subscribePush({ endpoint: "https://fcm.googleapis.com/x" });
+      // @ts-expect-error -- area ids are numbers
+      void client.subscribePush({ ...SUBSCRIPTION, area_ids: ["990101"] });
+      // @ts-expect-error -- an endpoint is required
+      void client.sendTestPush({});
+      // @ts-expect-error -- the alert id is a number
+      void client.ackAlert("12");
+    };
+    expect(typeof never).toBe("function");
   });
 });

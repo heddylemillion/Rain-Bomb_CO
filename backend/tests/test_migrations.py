@@ -10,6 +10,7 @@ EXPECTED_TABLES = {
     "admin_user",
     "alert",
     "alert_ack",
+    "alert_delivery",
     "area",
     "chat_log",
     "community_report",
@@ -75,7 +76,7 @@ def _schema(engine: Engine) -> dict[str, list[tuple[Any, ...]]]:
         }
 
 
-def test_upgrade_on_an_empty_database_creates_the_extensions_and_the_ten_tables(
+def test_upgrade_on_an_empty_database_creates_the_extensions_and_every_table(
     migration_database: Engine,
 ) -> None:
     assert _extensions(migration_database) == {"plpgsql"}  # really empty to begin with

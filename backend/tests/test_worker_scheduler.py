@@ -24,7 +24,7 @@ def _settings(**values: object) -> Settings:
 
 def test_the_job_runs_every_interval_without_overlap_and_catches_up() -> None:
     built = build_scheduler([MockAdapter()], _settings(ingest_interval_minutes=7))
-    (job,) = built.get_jobs()
+    (job,) = [job for job in built.get_jobs() if job.id == "ingest_and_score"]
     assert job.trigger.interval == timedelta(minutes=7)
     assert job.max_instances == 1  # a slow cycle is never overlapped
     assert job.coalesce is True  # missed runs collapse into one ...
@@ -35,9 +35,9 @@ def test_the_job_runs_every_interval_without_overlap_and_catches_up() -> None:
 def test_schema_revisions_report_a_database_behind_the_code(migration_database: Engine) -> None:
     upgrade(migration_database, "0001")
     current, head = schema_revisions(migration_database)
-    assert (current, head) == ("0001", "0002")
+    assert (current, head) == ("0001", "0003")
     upgrade(migration_database)
-    assert schema_revisions(migration_database) == ("0002", "0002")
+    assert schema_revisions(migration_database) == ("0003", "0003")
 
 
 def test_a_cycle_is_skipped_while_the_schema_is_behind(
@@ -79,6 +79,7 @@ def test_a_cycle_with_failed_areas_is_reported_as_failed(
 @pytest.mark.parametrize(("outcome", "code"), [("ok", 0), ("failed", 1), ("schema_behind", 2)])
 def test_once_exit_codes(monkeypatch: pytest.MonkeyPatch, outcome: str, code: int) -> None:
     monkeypatch.setattr(scheduler, "run_scheduled_cycle", lambda *_a: outcome)
+    monkeypatch.setattr(scheduler, "run_scheduled_dispatch", lambda *_a: "ok")
     assert scheduler.main(["--once"]) == code
 
 

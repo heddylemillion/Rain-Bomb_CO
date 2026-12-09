@@ -132,3 +132,84 @@ def test_invalid_ingestion_settings_are_refused(
     monkeypatch.setenv(key, value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+_ALERT_KEYS = (
+    "VAPID_PUBLIC_KEY",
+    "VAPID_PRIVATE_KEY",
+    "VAPID_SUBJECT",
+    "URGENT_REQUIRES_APPROVAL",
+    "ALERT_COOLDOWN_MINUTES",
+    "ALERT_HYSTERESIS_POINTS",
+    "ACK_RESEND_MINUTES",
+    "MAX_RESENDS",
+    "PUSH_TTL_SECONDS",
+    "PUSH_ENDPOINT_HOSTS",
+)
+
+
+def test_alert_and_push_settings_have_the_documented_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for key in _ALERT_KEYS:
+        monkeypatch.delenv(key, raising=False)
+    settings = Settings(_env_file=None)
+    # Push is off until keys are generated; the subject is a placeholder to replace.
+    assert settings.vapid_public_key == ""
+    assert settings.vapid_private_key.get_secret_value() == ""
+    assert settings.vapid_subject == "mailto:alerts@example.invalid"
+    # CLAUDE.md section 7 and the lead's decisions for Phase 6.
+    assert settings.urgent_requires_approval is True
+    assert settings.alert_cooldown_minutes == 60
+    assert settings.alert_hysteresis_points == 5
+    assert settings.ack_resend_minutes == 10
+    assert settings.max_resends == 3
+    assert settings.push_ttl_seconds == 3600
+    assert settings.push_endpoint_host_patterns == (
+        "fcm.googleapis.com",
+        "updates.push.services.mozilla.com",
+        "web.push.apple.com",
+        "*.notify.windows.com",
+    )
+
+
+def test_push_endpoint_hosts_is_a_comma_separated_lower_case_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PUSH_ENDPOINT_HOSTS", " FCM.googleapis.com , *.Notify.Windows.com,,")
+    assert Settings(_env_file=None).push_endpoint_host_patterns == (
+        "fcm.googleapis.com",
+        "*.notify.windows.com",
+    )
+
+
+def test_the_vapid_private_key_is_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "vapid-secret-value")
+    assert "vapid-secret-value" not in repr(Settings(_env_file=None))
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("ALERT_COOLDOWN_MINUTES", "-1"),
+        ("ALERT_HYSTERESIS_POINTS", "-1"),
+        ("ACK_RESEND_MINUTES", "0"),
+        ("MAX_RESENDS", "-1"),
+        ("PUSH_TTL_SECONDS", "-1"),
+        ("PUSH_TTL_SECONDS", "2419201"),
+        ("URGENT_REQUIRES_APPROVAL", "maybe"),
+    ],
+)
+def test_invalid_alert_settings_are_refused(
+    monkeypatch: pytest.MonkeyPatch, key: str, value: str
+) -> None:
+    monkeypatch.setenv(key, value)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_every_setting_is_listed_in_env_example() -> None:
+    # CLAUDE.md iron rule 6: .env.example is updated with every new variable.
+    text = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+    listed = {line.split("=", 1)[0] for line in text.splitlines() if "=" in line and line[0] != "#"}
+    assert {name.upper() for name in Settings.model_fields} <= listed

@@ -4,9 +4,9 @@
  * Types come from lib/api-schema.d.ts, generated from the backend's OpenAPI document:
  *   cd backend && uv run python -m app.scripts.export_openapi ../frontend/lib/openapi.json
  *   cd frontend && pnpm gen:api
- * Every method's return type, path parameters and query parameters are looked up in the
- * generated `paths` by URL, so a path or parameter that changes or disappears in the
- * backend breaks `pnpm typecheck` here.
+ * Every method's return type, path parameters, query parameters and JSON request body are
+ * looked up in the generated `paths` by method and URL, so a path, parameter or body that
+ * changes or disappears in the backend breaks `pnpm typecheck` here.
  *
  * Risk numbers are only ever read from the API, never computed here (CLAUDE.md iron rule 1).
  * Timestamps stay ISO 8601 strings in UTC, as the API sends them.
@@ -29,26 +29,40 @@ export type ActiveAlerts = Schemas["ActiveAlerts"];
 export type ActiveAlert = Schemas["ActiveAlert"];
 export type StatusResponse = Schemas["StatusResponse"];
 export type Tier = RiskSummary["tier"];
+export type VapidPublicKey = Schemas["VapidPublicKey"];
+export type PushSubscribeRequest = Schemas["PushSubscribeRequest"];
+export type PushSubscribeResponse = Schemas["PushSubscribeResponse"];
+export type PushEndpointRequest = Schemas["PushEndpointRequest"];
+export type PushUnsubscribeResponse = Schemas["PushUnsubscribeResponse"];
+export type PushTestResponse = Schemas["PushTestResponse"];
+export type AckRequest = Schemas["AckRequest"];
+export type AckResponse = Schemas["AckResponse"];
 
-/** The paths that have a GET operation. */
-type GetPath = {
-  [K in keyof paths]: paths[K] extends { get: object } ? K : never;
+type Method = "get" | "post" | "delete";
+
+/** The paths that have an operation for method M. */
+type PathWith<M extends Method> = {
+  [K in keyof paths]: paths[K] extends { [X in M]: object } ? K : never;
 }[keyof paths];
 
-type GetOperation<P extends GetPath> = paths[P]["get"];
+type Operation<M extends Method, P extends PathWith<M>> = paths[P][M];
 
-/** The JSON body of a GET path's 200 response, from the generated types. */
-type Ok<P extends GetPath> = GetOperation<P> extends {
-  responses: { 200: { content: { "application/json": infer Body } } };
-}
+/** The JSON body of an operation's 200 response, from the generated types. */
+type Ok<Op> = Op extends { responses: { 200: { content: { "application/json": infer Body } } } }
   ? Body
   : never;
 
-/** Path and query parameters of a GET path, from the generated types. */
-type Params<P extends GetPath> = {
-  path?: GetOperation<P>["parameters"]["path"];
-  query?: GetOperation<P>["parameters"]["query"];
-};
+/** The JSON request body of an operation: required, optional, or none. */
+type RequestBody<Op> = Op extends { requestBody: { content: { "application/json": infer Body } } }
+  ? Body
+  : Op extends { requestBody?: { content: { "application/json": infer Body } } }
+    ? Body | undefined
+    : undefined;
+
+/** Path and query parameters and the JSON body of an operation, from the generated types. */
+type Params<Op> = Op extends { parameters: { path?: infer Path; query?: infer Query } }
+  ? { path?: Path; query?: Query; body?: RequestBody<Op> }
+  : never;
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -58,14 +72,23 @@ export class ApiError extends Error {
   /** The backend's `detail`, as text; null when the body had none (e.g. a proxy's HTML page). */
   readonly detail: string | null;
   readonly url: string;
+  /** The HTTP method, upper case (GET, POST, DELETE). */
+  readonly method: string;
 
-  constructor(status: number, statusText: string, detail: string | null, url: string) {
+  constructor(
+    status: number,
+    statusText: string,
+    detail: string | null,
+    url: string,
+    method: string = "GET",
+  ) {
     const reason = detail ?? statusText;
-    super(`GET ${url} failed: ${status}${reason ? ` ${reason}` : ""}`);
+    super(`${method} ${url} failed: ${status}${reason ? ` ${reason}` : ""}`);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
     this.url = url;
+    this.method = method;
   }
 }
 
@@ -97,11 +120,13 @@ export function createApiClient(options: ApiClientOptions) {
   if (!base) throw new Error("createApiClient: baseUrl is required");
   const doFetch = options.fetch ?? globalThis.fetch;
 
-  async function get<P extends GetPath>(
+  async function call<M extends Method, P extends PathWith<M>>(
+    method: M,
     path: P,
-    params: Params<P> = {},
+    params: Params<Operation<M, P>>,
     init?: RequestInit,
-  ): Promise<Ok<P>> {
+  ): Promise<Ok<Operation<M, P>>> {
+    const verb = method.toUpperCase();
     const pathParams = (params.path ?? {}) as Record<string, string | number | undefined>;
     const filled = String(path).replace(/\{(\w+)\}/g, (_, name: string) => {
       const value = pathParams[name];
@@ -120,18 +145,33 @@ export function createApiClient(options: ApiClientOptions) {
     const headers = new Headers(options.init?.headers);
     new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
     headers.set("accept", "application/json");
+    const body = params.body === undefined ? undefined : JSON.stringify(params.body);
+    if (body !== undefined) headers.set("content-type", "application/json");
 
-    const response = await doFetch(url, { ...options.init, ...init, method: "GET", headers });
+    const response = await doFetch(url, {
+      ...options.init,
+      ...init,
+      method: verb,
+      headers,
+      ...(body === undefined ? {} : { body }),
+    });
     if (!response.ok) {
-      throw new ApiError(response.status, response.statusText, await errorDetail(response), url);
+      const detail = await errorDetail(response);
+      throw new ApiError(response.status, response.statusText, detail, url, verb);
     }
     try {
-      return (await response.json()) as Ok<P>;
+      return (await response.json()) as Ok<Operation<M, P>>;
     } catch {
       // e.g. a captive portal's login page served with 200
-      throw new ApiError(response.status, response.statusText, "response is not JSON", url);
+      throw new ApiError(response.status, response.statusText, "response is not JSON", url, verb);
     }
   }
+
+  const get = <P extends PathWith<"get">>(
+    path: P,
+    params: Params<Operation<"get", P>> = {} as Params<Operation<"get", P>>,
+    init?: RequestInit,
+  ) => call("get", path, params, init);
 
   return {
     /** Every area as GeoJSON (boundaries for the map). */
@@ -158,6 +198,32 @@ export function createApiClient(options: ApiClientOptions) {
 
     /** Freshness of every data source and every area's score. */
     getStatus: (init?: RequestInit) => get("/api/v1/status", {}, init),
+
+    /**
+     * Acknowledge an alert on this device. With this device's push endpoint the
+     * acknowledgement is recorded and resends stop (`recorded`); without one, remember it
+     * on the device. ApiError 404 when the alert is no longer in force (hide it).
+     */
+    ackAlert: (alertId: number, body: AckRequest = {}, init?: RequestInit) =>
+      call("post", "/api/v1/alerts/{alert_id}/ack", { path: { alert_id: alertId }, body }, init),
+
+    /** The applicationServerKey for PushManager.subscribe(). ApiError 503 when push is off. */
+    getVapidPublicKey: (init?: RequestInit) => get("/api/v1/push/vapid-public-key", {}, init),
+
+    /** Save this browser's push subscription and the tambons it follows (create or update). */
+    subscribePush: (body: PushSubscribeRequest, init?: RequestInit) =>
+      call("post", "/api/v1/push/subscribe", { body }, init),
+
+    /** Delete this browser's push subscription; `deleted` is false if there was none. */
+    unsubscribePush: (body: PushEndpointRequest, init?: RequestInit) =>
+      call("delete", "/api/v1/push/subscribe", { body }, init),
+
+    /**
+     * Send the test notification to this subscription only. ApiError 404: not subscribed;
+     * 410: the push service dropped it (subscribe again); 502: refused; 503: push is off.
+     */
+    sendTestPush: (body: PushEndpointRequest, init?: RequestInit) =>
+      call("post", "/api/v1/push/test", { body }, init),
   };
 }
 

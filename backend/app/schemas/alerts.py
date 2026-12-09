@@ -1,4 +1,4 @@
-"""Alerts that are in force."""
+"""Alerts that are in force, and acknowledging one."""
 
 from datetime import datetime
 from typing import Literal
@@ -20,8 +20,29 @@ class ActiveAlert(BaseModel):
     computed_at: datetime = Field(description="When that score was computed")
     is_simulated: bool = Field(description="That score was built from simulated data")
     is_stale: bool = Field(description="That score is stale (same rule as /risk)")
+    actions_th: list[str] = Field(
+        description="Preparation checklist for this tier, from the reviewed action templates"
+    )
 
 
 class ActiveAlerts(BaseModel):
     checked_at: datetime
     items: list[ActiveAlert] = Field(description="Newest first")
+
+
+class AckRequest(BaseModel):
+    endpoint: str | None = Field(
+        default=None,
+        max_length=2048,
+        description="This device's push subscription endpoint, if it has one. Only then is "
+        "the acknowledgement recorded (and resends to it stop).",
+    )
+
+
+class AckResponse(BaseModel):
+    alert_id: int
+    recorded: bool = Field(
+        description="An acknowledgement is stored for this device's subscription (now or "
+        "earlier). False without a known subscription: remember it on the device."
+    )
+    acked_at: datetime | None = Field(description="When it was first recorded")

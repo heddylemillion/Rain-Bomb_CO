@@ -9,11 +9,15 @@
  *   990104  low (14), NOT simulated: proves the "simulated" labels come from the data, and
  *           gives the map the mixed case of real and simulated tambons side by side
  * 990199 makes every endpoint fail with 503 (the "backend unavailable" state).
+ * Alerts in force (urgent 990101, advance 990102 stale) are served only on request: see
+ * ALERTS_HEADER below.
  *
  * This file is run by Node directly (type stripping), so it uses only erasable TypeScript.
  */
 
 import type {
+  ActiveAlert,
+  ActiveAlerts,
   AreaCollection,
   AreaDetail,
   RiskComponents,
@@ -399,6 +403,71 @@ export const RISK_HISTORY: Record<number, RiskHistory> = {
   990103: history(990103, []),
   990104: history(990104, hourly(COMPUTED_AT, (ago) => 10 + (ago % 4) * 2, [], [], false)),
 };
+
+// ---------------------------------------------------------------------------------------
+// Alerts and push (Phase 6). The mock API serves ACTIVE_ALERTS only to requests with the
+// header ALERTS_HEADER (tests set it with page.setExtraHTTPHeaders; Next.js passes it on
+// through its /api/v1 rewrite), so the other tests see no alert banner.
+
+export const ALERTS_HEADER = "x-e2e-alerts";
+
+const HIGH_ACTIONS = [
+  "ย้ายของมีค่า ยาประจำตัว และเอกสารสำคัญขึ้นที่สูง",
+  "ปิดสวิตช์ไฟและแก๊สในจุดที่น้ำอาจท่วมถึง",
+  "ห้ามเดินหรือขับรถผ่านทางน้ำไหล",
+  "ติดตามและปฏิบัติตามประกาศทางการอย่างใกล้ชิด",
+];
+const MEDIUM_ACTIONS = [
+  "เตรียมไฟฉาย แบตเตอรี่สำรอง น้ำดื่ม และอาหารแห้ง",
+  "เก็บเอกสารสำคัญและยาประจำตัวไว้ในถุงกันน้ำ",
+  "ติดตามประกาศทางการ",
+];
+
+/** Urgent, simulated, fresh: the full-screen banner. */
+export const URGENT_ALERT: ActiveAlert = {
+  id: 12,
+  area_id: 990101,
+  name_th: "ตำบลสมมติหนึ่ง",
+  tier: "high",
+  message_th:
+    "ย้ายของมีค่า ยา และเอกสารสำคัญขึ้นที่สูงทันที และโปรดปฏิบัติตามประกาศทางการ ความเสี่ยงน้ำท่วม 100/100 อาจเกิดน้ำท่วมใน 1-3 ชั่วโมง (อัปเดต 17:02 น.)",
+  actions_th: HIGH_ACTIONS,
+  created_at: "2026-12-09T10:02:00Z",
+  sent_at: "2026-12-09T10:05:00Z",
+  risk_score_id: 501,
+  computed_at: COMPUTED_AT,
+  is_simulated: true,
+  is_stale: false,
+};
+
+/** Advance, simulated, stale: the yellow card. */
+export const ADVANCE_ALERT: ActiveAlert = {
+  id: 9,
+  area_id: 990102,
+  name_th: "ตำบลสมมติสอง",
+  tier: "medium",
+  message_th:
+    "โปรดเตรียมพร้อมตามรายการเตรียมตัว และติดตามประกาศทางการ ความเสี่ยงน้ำท่วม 55/100 อาจมีฝนหนักในราว 1 วันข้างหน้า (อัปเดต 15:20 น.)",
+  actions_th: MEDIUM_ACTIONS,
+  created_at: STALE_COMPUTED_AT,
+  sent_at: STALE_COMPUTED_AT,
+  risk_score_id: 402,
+  computed_at: STALE_COMPUTED_AT,
+  is_simulated: true,
+  is_stale: true,
+};
+
+/** The alerts the scores above would have raised: urgent 990101 and advance 990102. */
+export const ACTIVE_ALERTS: ActiveAlerts = {
+  checked_at: NOW,
+  items: [URGENT_ALERT, ADVANCE_ALERT],
+};
+
+export const NO_ACTIVE_ALERTS: ActiveAlerts = { checked_at: NOW, items: [] };
+
+/** A real-looking VAPID public key (65-byte P-256 point, base64url). */
+export const E2E_VAPID_PUBLIC_KEY =
+  "BNXkhwwHDiDEdH3DLSg8C5Agq1zElIvPkdOv-6l0eZbRVNnc2uLuBZu-XNIPA8Q4i4LkaBQiOh8Ki1xqfq5nTWM";
 
 /** A blank MapLibre style: the e2e tests need no internet. */
 export const BLANK_STYLE = {

@@ -5,7 +5,9 @@
 
 ## Endpoint ที่มีอยู่
 
-ทุก endpoint ด้านล่างเป็น `GET` อ่านอย่างเดียว ไม่ต้องล็อกอิน
+ไม่มี endpoint ไหนต้องล็อกอิน (กฎเหล็กข้อ 8: ไม่เก็บชื่อหรือเบอร์โทร)
+
+อ่านอย่างเดียว (`GET`)
 
 | Path | ใช้ทำอะไร | Response schema | Client |
 |---|---|---|---|
@@ -15,11 +17,22 @@
 | `/api/v1/risk/latest` | คะแนนล่าสุดของทุกตำบล | `RiskLatestResponse` | `getLatestRisk()` |
 | `/api/v1/risk/{area_id}` | คะแนนล่าสุดของตำบลเดียว พร้อมเหตุผล (`components`) | `RiskDetail` | `getRisk(id)` |
 | `/api/v1/risk/{area_id}/history` | คะแนนย้อนหลัง | `RiskHistory` | `getRiskHistory(id, {hours})` |
-| `/api/v1/alerts/active` | การเตือนที่ยังมีผล | `ActiveAlerts` | `getActiveAlerts({areaId})` |
+| `/api/v1/alerts/active` | การเตือนที่ยังมีผล พร้อมรายการเตรียมตัว | `ActiveAlerts` | `getActiveAlerts({areaId})` |
 | `/api/v1/status` | ความสดของข้อมูลแต่ละแหล่งและคะแนนล่าสุดของแต่ละตำบล | `StatusResponse` | `getStatus()` |
+| `/api/v1/push/vapid-public-key` | กุญแจสาธารณะ VAPID สำหรับ `PushManager.subscribe()` | `VapidPublicKey` | `getVapidPublicKey()` |
+
+เขียนข้อมูล (body เป็น JSON)
+
+| Method และ Path | ใช้ทำอะไร | Request → Response | Client |
+|---|---|---|---|
+| `POST /api/v1/alerts/{alert_id}/ack` | รับทราบการเตือนบนเครื่องนี้ (หยุดส่งซ้ำ) | `AckRequest` (ไม่ส่งก็ได้) → `AckResponse` | `ackAlert(id, {endpoint})` |
+| `POST /api/v1/push/subscribe` | บันทึก push subscription และตำบลที่ติดตาม | `PushSubscribeRequest` → `PushSubscribeResponse` | `subscribePush(body)` |
+| `DELETE /api/v1/push/subscribe` | ยกเลิก subscription | `PushEndpointRequest` → `PushUnsubscribeResponse` | `unsubscribePush({endpoint})` |
+| `POST /api/v1/push/test` | ส่งการแจ้งเตือนทดสอบไปที่ subscription นี้เท่านั้น | `PushEndpointRequest` → `PushTestResponse` | `sendTestPush({endpoint})` |
 
 เวลาทั้งหมดเป็น UTC รูปแบบ ISO 8601 (`2026-12-09T10:07:00Z`) error ตอบเป็น `{"detail": "..."}` (ภาษาอังกฤษ ข้อความภาษาไทยอยู่ฝั่ง frontend)
-พารามิเตอร์ผิดชนิดหรือนอกช่วงได้ `422` (รหัสตำบลต้องอยู่ระหว่าง 1 ถึง 2147483647) ตำบลที่ไม่มีได้ `404`
+พารามิเตอร์หรือ body ผิดชนิดหรือนอกช่วงได้ `422` ซึ่ง `detail` เป็นรายการ `[{"loc": [...], "msg": "...", "type": "..."}]` (รหัสตำบลต้องอยู่ระหว่าง 1 ถึง 2147483647)
+ตำบลที่ไม่มีได้ `404`
 
 ## ข้อมูลจำลองและข้อมูลล่าช้า (กฎเหล็กข้อ 2 และ 3)
 
@@ -116,10 +129,104 @@ curl "http://localhost:8000/api/v1/risk/990101/history?hours=24"
 ### GET /api/v1/alerts/active
 
 การเตือนที่สถานะ `sent` เรียงจากส่งล่าสุด กรองตำบลได้ด้วย `?area_id=` (ไม่มีตำบลนั้น → รายการว่าง)
-กติกาการหมดอายุจะมาพร้อมนโยบายแจ้งเตือนใน Phase 6 ตอนนี้ยังไม่มีการเตือนจึงได้รายการว่าง
+การเตือนที่รอผู้ดูแลอนุมัติ (`pending_review`) ยังไม่อยู่ในรายการ การเตือนหลุดจากรายการเมื่อ tier ของตำบลลดลง (ตาม hysteresis)
+หรือผู้ดูแลยกเลิก กติกาทั้งหมดอยู่ใน [ADR 007](adr/007-alerts-and-push.md)
 
-แต่ละรายการ: `id`, `area_id`, `name_th`, `tier` (`medium` / `high`), `message_th`, `created_at`, `sent_at`, `risk_score_id`
+แต่ละรายการ: `id`, `area_id`, `name_th`, `tier` (`medium` / `high`), `message_th`, `created_at`, `sent_at`, `risk_score_id`,
+`actions_th` (รายการเตรียมตัวของ tier นั้น จาก `backend/data/seed/action_templates_th.yaml` ใช้ทำการ์ดเตรียมตัวของการเตือน medium)
 และจากคะแนนที่ทำให้เกิดการเตือน: `computed_at`, `is_simulated`, `is_stale`
+`message_th` ไม่มีป้ายข้อมูลจำลอง (หน้าเว็บแสดง `SimulatedBadge` จาก `is_simulated` เอง) ส่วนการแจ้งเตือนบนมือถือมีป้ายนำหน้า
+
+### POST /api/v1/alerts/{alert_id}/ack
+
+รับทราบการเตือนบนเครื่องนี้ body: `{"endpoint": "<PushSubscription.endpoint ของเครื่องนี้>"}` หรือไม่ส่ง body ก็ได้
+ถ้า endpoint ตรงกับ subscription ที่บันทึกไว้ จะบันทึกลง `alert_ack` และ**หยุดส่งซ้ำ**การเตือนด่วนไปที่เครื่องนั้น
+
+```json
+{"alert_id": 12, "recorded": true, "acked_at": "2026-12-09T10:09:00Z"}
+```
+
+- เรียกซ้ำได้ ได้คำตอบเดิม (`acked_at` เป็นเวลาที่บันทึกครั้งแรก)
+- ไม่มี endpoint หรือ endpoint ไม่ตรงกับ subscription ใด → `200` และ `recorded: false` (ไม่บันทึกอะไร) ให้หน้าเว็บจำไว้ในเครื่องเอง
+- `404` เมื่อไม่มีการเตือนนี้หรือการเตือนไม่ได้มีผลแล้ว (รอตรวจ ยกเลิก หรือหมดอายุ) ให้หน้าเว็บซ่อนการเตือนนั้นไปเลย
+
+### GET /api/v1/push/vapid-public-key
+
+```json
+{"public_key": "BNXkhwwHDiDEdH3DLSg8C5Agq1zElIvP..."}
+```
+
+ใช้เป็น `applicationServerKey` ของ `PushManager.subscribe()` (base64url ต้องแปลงเป็น `Uint8Array` ก่อน)
+`503` เมื่อ server ยังไม่ได้ตั้ง VAPID keys (หน้าเว็บควรบอกว่ายังเปิดรับแจ้งเตือนไม่ได้)
+
+### POST /api/v1/push/subscribe
+
+body คือ `PushSubscription.toJSON()` บวก `area_ids` (key อื่นเช่น `expirationTime` ไม่ถูกใช้)
+
+```json
+{"endpoint": "https://fcm.googleapis.com/fcm/send/...",
+ "keys": {"p256dh": "BNXk...", "auth": "90Jf..."},
+ "area_ids": [990101]}
+```
+
+ตอบ `{"area_ids": [990101], "created": true}` (`created: false` เมื่อ endpoint นี้มีอยู่แล้ว ระบบอัปเดตกุญแจและตำบลแทน)
+เก็บแค่ endpoint กุญแจ และรหัสตำบล ไม่มีข้อมูลส่วนบุคคล `422` เมื่อ
+
+- `endpoint` ไม่ใช่ `https://` บน push service ที่อนุญาต (`PUSH_ENDPOINT_HOSTS` ค่าเริ่มต้น: `fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+  `web.push.apple.com`, `*.notify.windows.com`) มี user/password, port อื่นนอกจาก 443, fragment หรือยาวเกิน 2048 ตัวอักษร
+  (กันไม่ให้ใครใช้ server ส่ง request ไปที่อื่น)
+- `keys.p256dh` ไม่ใช่จุดบนเส้นโค้ง P-256 แบบ 65 ไบต์ หรือ `keys.auth` ไม่ใช่ 16 ไบต์ (base64url)
+- `area_ids` ว่าง มีมากกว่า 50 ตัว หรือมีรหัสตำบลที่ไม่มีในระบบ
+
+### DELETE /api/v1/push/subscribe
+
+body `{"endpoint": "..."}` ตอบ `{"deleted": true}` หรือ `{"deleted": false}` ถ้าไม่มี subscription นั้น (เรียกซ้ำได้)
+
+### POST /api/v1/push/test
+
+body `{"endpoint": "..."}` ส่งการแจ้งเตือนทดสอบ (ข้อความภาษาไทยจาก `action_templates_th.yaml`) ไปที่ subscription นี้**เท่านั้น** สำหรับขั้นทดสอบในหน้า onboarding
+ตอบ `{"sent_at": "..."}` เมื่อ push service รับแล้ว
+
+| status | ความหมาย | หน้าเว็บควรทำอะไร |
+|---|---|---|
+| `404` | ไม่มี subscription นี้ | subscribe ก่อน |
+| `410` | push service บอกว่า subscription นี้ไม่มีแล้ว ระบบลบทิ้งแล้ว | subscribe ใหม่ |
+| `502` | push service ปฏิเสธ (`detail` มีรหัสหรือสาเหตุ) | ลองใหม่ภายหลัง |
+| `503` | server ยังไม่ได้ตั้ง VAPID keys | บอกว่ายังเปิดรับแจ้งเตือนไม่ได้ |
+
+## Push payload (สิ่งที่ service worker ได้รับ)
+
+ทุก push เป็น JSON (UTF-8 ไม่เกิน 3500 ไบต์ ข้อความยาวเกินถูกตัดพร้อม "…") ข้อความมาจาก `action_templates_th.yaml` เท่านั้น
+ผู้อ่านคือ service worker `frontend/public/sw.js` (test: `frontend/lib/service-worker.test.ts`) ถ้าเปลี่ยน field ต้องแก้ทั้งสองฝั่ง
+
+การเตือน (`type: "alert"`)
+
+| field | ความหมาย |
+|---|---|
+| `type` | `"alert"` |
+| `alert_id`, `area_id`, `tier` | การเตือน ตำบล และระดับ (`medium` / `high`) |
+| `title`, `body` | หัวข้อ (ชื่อตำบล) และข้อความ ถ้าคะแนนมาจากข้อมูลจำลองจะขึ้นต้นด้วย `[ข้อมูลจำลอง] ` ทั้งสองอย่าง (กฎเหล็กข้อ 2) |
+| `tag` | `alert-<id>` ใช้เป็น tag ของ notification การส่งซ้ำจะแทนอันเดิม |
+| `url` | `/alerts?alert=<id>` หน้าที่ต้องเปิดเมื่อแตะ notification |
+| `require_interaction` | `true` สำหรับ `high` (notification ค้างจนผู้ใช้แตะ) |
+| `renotify` | `true` เมื่อเป็นการส่งซ้ำ (ให้สั่นและมีเสียงอีกครั้งแม้ tag เดิม) |
+| `attempt` | ครั้งที่ส่ง (1 = ครั้งแรก) |
+| `is_simulated`, `computed_at` | จากคะแนนที่ทำให้เกิดการเตือน (แสดงป้ายและเวลาอัปเดต) |
+
+push ระดับ `high` ส่งด้วย header `Urgency: high` ระดับ `medium` ใช้ `Urgency: normal` ทุก push มี `TTL` = `PUSH_TTL_SECONDS`
+และ `Topic: alert-<id>` (push ที่ยังค้างอยู่สำหรับเครื่องที่ออฟไลน์ถูกแทนด้วยอันใหม่ ไม่สะสม)
+
+การแจ้งเตือนทดสอบ (`type: "test"`): `title`, `body`, `tag: "test"`, `url: "/onboarding"`, `require_interaction: false`, `renotify: true`, `sent_at`
+
+ตัวอย่าง
+
+```json
+{"type": "alert", "alert_id": 12, "area_id": 990101, "tier": "high",
+ "title": "[ข้อมูลจำลอง] เตือนด่วน: เสี่ยงน้ำท่วมสูง ตำบลสมมติหนึ่ง",
+ "body": "[ข้อมูลจำลอง] ย้ายของมีค่า ยา และเอกสารสำคัญขึ้นที่สูงทันที ...",
+ "tag": "alert-12", "url": "/alerts?alert=12", "require_interaction": true,
+ "renotify": false, "attempt": 1, "is_simulated": true, "computed_at": "2026-12-09T10:07:00Z"}
+```
 
 ### GET /api/v1/status
 
@@ -174,10 +281,11 @@ try {
 } catch (error) {
   if (error instanceof ApiError && error.status === 404) { /* ยังไม่มีคะแนน */ }
 }
+await api.ackAlert(12, { endpoint: subscription.endpoint });          // POST, body เป็น JSON
 ```
 
-- ทุก method ตอบ type ที่ generate จาก OpenAPI และชื่อพารามิเตอร์ path/query ก็ตรวจกับ type ที่ generate เวลาเป็น ISO string ไม่แปลง
-- error จาก API (รวมถึงคำตอบ 200 ที่ไม่ใช่ JSON เช่นหน้า login ของ Wi-Fi สาธารณะ) เป็น `ApiError` (`status`, `detail`, `url`)
+- ทุก method ตอบ type ที่ generate จาก OpenAPI และชื่อพารามิเตอร์ path/query และ body ของ POST/DELETE ก็ตรวจกับ type ที่ generate เวลาเป็น ISO string ไม่แปลง
+- error จาก API (รวมถึงคำตอบ 200 ที่ไม่ใช่ JSON เช่นหน้า login ของ Wi-Fi สาธารณะ) เป็น `ApiError` (`status`, `detail`, `url`, `method`)
   ส่วนเครือข่ายล่มจะได้ error เดิมของ `fetch`
 - **base URL** ([ADR 006](adr/006-frontend-data-and-map.md)): Server Components ใช้ `serverApi()` ใน `lib/backend.ts`
   ซึ่งเรียก `BACKEND_INTERNAL_URL` (server-only, ค่าเริ่มต้น `http://localhost:8000`, ใน docker compose คือ `http://backend:8000`)
@@ -185,6 +293,7 @@ try {
   ```ts
   const api = createApiClient({ baseUrl: window.location.origin });  // ใน Client Component
   ```
+  ซึ่ง `browserApi()` ใน `lib/browser-api.ts` ทำให้แล้ว (ไม่ cache, timeout 10 วินาที) ใช้กับ push และการเตือนในแอป
 - หน้าเว็บไม่ได้เรียก API ตรง ๆ แต่ผ่าน `lib/loaders.ts` ที่แปลง 404 และความผิดพลาดเป็นสถานะที่หน้าแสดงเป็นภาษาไทย
 
 **เมื่อเพิ่มหรือแก้ endpoint ต้อง generate ใหม่** ถ้าลืม test ของ backend จะ fail (ทั้งบนเครื่องและใน container ของ backend
@@ -199,4 +308,5 @@ cd ../frontend && pnpm gen:api       # lib/openapi.json → lib/api-schema.d.ts 
 
 ## Endpoint ที่วางแผนไว้
 
-endpoint ที่เหลือใน `CLAUDE.md` หัวข้อ 9 (push, chat, reports, admin, ingest/sensor) จะสร้างในเฟสของมัน เมื่อสร้างแล้วให้ย้ายมาไว้ในตารางด้านบน
+endpoint ที่เหลือใน `CLAUDE.md` หัวข้อ 9 (chat, reports, admin, ingest/sensor) จะสร้างในเฟสของมัน เมื่อสร้างแล้วให้ย้ายมาไว้ในตารางด้านบน
+ระหว่างที่ยังไม่มีหน้า admin (Phase 8) ผู้ดูแลอนุมัติหรือยกเลิกการเตือนด้วย `python -m app.scripts.alerts` (ดู README หัวข้อ "การแจ้งเตือน")

@@ -69,17 +69,27 @@ export async function expectClearlyVisible(locator: Locator, { scroll = false } 
   expect(contrastRatio(seen.text, seen.background)).toBeGreaterThanOrEqual(4.5);
 }
 
+/**
+ * Scroll an element to mid-screen, clear of sticky bars and of the dev server's badge in the
+ * bottom-left corner (which grows to a "Cache disabled" pill when a test uses page.route).
+ */
+export async function centre(locator: Locator) {
+  await locator.evaluate((element) => element.scrollIntoView({ block: "center" }));
+}
+
 /** WCAG 2.5.5 / CLAUDE.md section 10: everything a finger taps is at least 44 x 44 CSS px. */
 export const MIN_TAP_PX = 44;
 
+const PAGE_TARGETS = "main a, main button, main summary, .maplibregl-ctrl button";
+
 /**
  * Visible links, buttons and disclosure toggles in the page content and the map controls
- * that are smaller than MIN_TAP_PX. The map attribution's links are inline text in a
- * sentence, which the guideline exempts.
+ * (or those `selector` matches) that are smaller than MIN_TAP_PX. The map attribution's
+ * links are inline text in a sentence, which the guideline exempts.
  */
-export async function smallTapTargets(page: Page) {
+export async function smallTapTargets(page: Page, selector = PAGE_TARGETS) {
   return page
-    .locator("main a, main button, main summary, .maplibregl-ctrl button")
+    .locator(selector)
     .evaluateAll((elements, min) =>
       elements
         .filter((element) => !element.closest(".maplibregl-ctrl-attrib-inner"))
@@ -97,8 +107,8 @@ export async function smallTapTargets(page: Page) {
     );
 }
 
-export async function expectNoSmallTapTargets(page: Page) {
-  expect(await smallTapTargets(page)).toEqual([]);
+export async function expectNoSmallTapTargets(page: Page, selector?: string) {
+  expect(await smallTapTargets(page, selector)).toEqual([]);
 }
 
 /** Text that still has a {placeholder} in it: a message rendered without its value. */

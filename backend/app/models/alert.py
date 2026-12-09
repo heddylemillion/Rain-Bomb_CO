@@ -40,6 +40,34 @@ class Alert(Base):
     sent_at: Mapped[datetime | None]
 
 
+class AlertDelivery(Base):
+    """Pushes of one sent alert to one subscription: how many were tried and how the last
+    one went. The dispatcher reads it to retry failures and resend unacknowledged urgent
+    alerts (services/alerts/policy.py, delivery_due)."""
+
+    __tablename__ = "alert_delivery"
+    __table_args__ = (
+        UniqueConstraint("alert_id", "subscription_id"),
+        CheckConstraint("attempts >= 1", name="attempts_positive"),
+        # sent: the push service accepted it; failed: it did not (retried next run);
+        # gone: the subscription no longer exists there (404/410) and was deleted.
+        CheckConstraint("last_status IN ('sent', 'failed', 'gone')", name="last_status_valid"),
+        Index("ix_alert_delivery_subscription_id", "subscription_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alert.id", ondelete="CASCADE"))
+    # Becomes NULL when the subscription is deleted; the row stays for the statistics.
+    subscription_id: Mapped[int | None] = mapped_column(
+        ForeignKey("push_subscription.id", ondelete="SET NULL")
+    )
+    # Every push tried, failed ones included.
+    attempts: Mapped[int]
+    # When the latest push was tried.
+    last_sent_at: Mapped[datetime]
+    last_status: Mapped[str]
+
+
 class AlertAck(Base):
     """One acknowledgement of an alert by a push subscription."""
 

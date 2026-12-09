@@ -153,3 +153,75 @@ export function CheckIcon({ className }: IconProps) {
     </Svg>
   );
 }
+
+/** Notifications on. */
+export function BellIcon({ className }: IconProps) {
+  return (
+    <Svg className={className} data-icon="bell">
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.6 2H4.4Z" />
+      <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+    </Svg>
+  );
+}
+
+/** Notifications off, blocked or unavailable: a struck-through bell. */
+export function BellOffIcon({ className }: IconProps) {
+  return (
+    <Svg className={className} data-icon="bell-off">
+      <path d="M6 16V11a6 6 0 0 1 9.2-5.1M18 11v5l1.6 2H4.4L6 16" />
+      <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+      <path d="M3.5 3.5l17 17" />
+    </Svg>
+  );
+}
+
+/** The iOS share button: a box with an arrow pointing up out of it. */
+export function ShareIcon({ className }: IconProps) {
+  return (
+    <Svg className={className} data-icon="share">
+      <path d="M12 3v11.5" />
+      <path d="m8 7 4-4 4 4" />
+      <path d="M8.5 10.5H6.5a1.5 1.5 0 0 0-1.5 1.5v7.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V12a1.5 1.5 0 0 0-1.5-1.5h-2" />
+    </Svg>
+  );
+}
+
+/** "Add to Home Screen": a rounded square with a plus. */
+export function AddToHomeIcon({ className }: IconProps) {
+  return (
+    <Svg className={className} data-icon="add-to-home">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <path d="M12 8v8M8 12h8" />
+    </Svg>
+  );
+}
+
+/** Install the app: an arrow down into a tray. */
+export function DownloadIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M12 3.5v11" />
+      <path d="m7.5 10 4.5 4.5 4.5-4.5" />
+      <path d="M4 16.5V19a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-2.5" />
+    </Svg>
+  );
+}
+
+export function SpeakerIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z" />
+      <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+      <path d="M18.2 6.5a7.8 7.8 0 0 1 0 11" />
+    </Svg>
+  );
+}
+
+export function SpeakerOffIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z" />
+      <path d="m16 9.5 5 5M21 9.5l-5 5" />
+    </Svg>
+  );
+}

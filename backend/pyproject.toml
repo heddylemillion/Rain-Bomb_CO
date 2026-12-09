@@ -11,6 +11,7 @@ dependencies = [
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "pywebpush>=2.5,<3",
     "pyyaml>=6.0.4",
     "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.56.0",
@@ -42,8 +43,9 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-# APScheduler 3 ships without type hints (no py.typed).
-module = ["apscheduler.*"]
+# APScheduler 3, pywebpush and py_vapid (installed with pywebpush) ship without type hints
+# (no py.typed).
+module = ["apscheduler.*", "pywebpush.*", "py_vapid.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

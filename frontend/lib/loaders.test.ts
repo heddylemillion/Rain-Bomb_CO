@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, type AreaDetail, type RiskDetail, type RiskHistory } from "@/lib/api";
-import { HISTORY_HOURS, loadAreaPage, loadMapData, parseAreaId } from "@/lib/loaders";
+import { HISTORY_HOURS, loadAreaChoices, loadAreaPage, loadMapData, parseAreaId } from "@/lib/loaders";
 
 const area = { type: "Feature", id: 990101 } as unknown as AreaDetail;
 const risk = { area_id: 990101, score: 82 } as unknown as RiskDetail;
@@ -29,6 +29,39 @@ describe("parseAreaId", () => {
 
   it.each(["0", "2147483648", "-1", "12a", "1.5", "", "99999999999", "%20"])("rejects %j", (raw) => {
     expect(parseAreaId(raw)).toBeNull();
+  });
+});
+
+describe("loadAreaChoices", () => {
+  const feature = (id: number, name: string, simulated = true) => ({
+    type: "Feature",
+    id,
+    geometry: null,
+    properties: { area_id: id, name_th: name, district_th: "d", province_th: "p", is_simulated: simulated },
+  });
+
+  it("lists the tambons by Thai name with their simulated flag", async () => {
+    const result = await loadAreaChoices({
+      listAreas: vi.fn().mockResolvedValue({
+        type: "FeatureCollection",
+        features: [feature(2, "ตำบลข"), feature(1, "ตำบลก", false)],
+      }),
+    });
+    expect(result).toEqual({
+      status: "ok",
+      areas: [
+        { id: 1, name: "ตำบลก", district: "d", province: "p", simulated: false },
+        { id: 2, name: "ตำบลข", district: "d", province: "p", simulated: true },
+      ],
+    });
+  });
+
+  it("is unavailable when the backend fails or answers in another shape", async () => {
+    expect(await loadAreaChoices({ listAreas: vi.fn().mockRejectedValue(offline()) })).toEqual({
+      status: "unavailable",
+    });
+    expect(await loadAreaChoices({ listAreas: vi.fn().mockResolvedValue({}) })).toEqual({ status: "unavailable" });
+    expect(console.error).toHaveBeenCalled();
   });
 });
 

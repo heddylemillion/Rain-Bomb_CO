@@ -1,9 +1,69 @@
 {
   "components": {
     "schemas": {
+      "AckRequest": {
+        "properties": {
+          "endpoint": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This device's push subscription endpoint, if it has one. Only then is the acknowledgement recorded (and resends to it stop).",
+            "title": "Endpoint"
+          }
+        },
+        "title": "AckRequest",
+        "type": "object"
+      },
+      "AckResponse": {
+        "properties": {
+          "acked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was first recorded",
+            "title": "Acked At"
+          },
+          "alert_id": {
+            "title": "Alert Id",
+            "type": "integer"
+          },
+          "recorded": {
+            "description": "An acknowledgement is stored for this device's subscription (now or earlier). False without a known subscription: remember it on the device.",
+            "title": "Recorded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "alert_id",
+          "recorded",
+          "acked_at"
+        ],
+        "title": "AckResponse",
+        "type": "object"
+      },
       "ActiveAlert": {
         "description": "A warning that has been sent and not yet withdrawn.",
         "properties": {
+          "actions_th": {
+            "description": "Preparation checklist for this tier, from the reviewed action templates",
+            "items": {
+              "type": "string"
+            },
+            "title": "Actions Th",
+            "type": "array"
+          },
           "area_id": {
             "title": "Area Id",
             "type": "integer"
@@ -80,7 +140,8 @@
           "risk_score_id",
           "computed_at",
           "is_simulated",
-          "is_stale"
+          "is_stale",
+          "actions_th"
         ],
         "title": "ActiveAlert",
         "type": "object"
@@ -600,6 +661,130 @@
           "coordinates"
         ],
         "title": "MultiPolygon",
+        "type": "object"
+      },
+      "PushEndpointRequest": {
+        "properties": {
+          "endpoint": {
+            "description": "PushSubscription.endpoint: an https URL on an allowed push service",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Endpoint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "title": "PushEndpointRequest",
+        "type": "object"
+      },
+      "PushKeys": {
+        "properties": {
+          "auth": {
+            "description": "base64url, 16-byte auth secret",
+            "maxLength": 100,
+            "title": "Auth",
+            "type": "string"
+          },
+          "p256dh": {
+            "description": "base64url, 65-byte P-256 public key",
+            "maxLength": 200,
+            "title": "P256Dh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "title": "PushKeys",
+        "type": "object"
+      },
+      "PushSubscribeRequest": {
+        "description": "PushSubscription.toJSON() plus the tambons to follow (other keys are ignored).",
+        "properties": {
+          "area_ids": {
+            "description": "Tambon codes to receive alerts for; duplicates are dropped",
+            "items": {
+              "maximum": 2147483647.0,
+              "minimum": 1.0,
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Area Ids",
+            "type": "array"
+          },
+          "endpoint": {
+            "description": "PushSubscription.endpoint: an https URL on an allowed push service",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PushKeys"
+          }
+        },
+        "required": [
+          "endpoint",
+          "keys",
+          "area_ids"
+        ],
+        "title": "PushSubscribeRequest",
+        "type": "object"
+      },
+      "PushSubscribeResponse": {
+        "properties": {
+          "area_ids": {
+            "description": "The tambons now followed, in ascending order",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Area Ids",
+            "type": "array"
+          },
+          "created": {
+            "description": "False when an existing subscription was updated",
+            "title": "Created",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "area_ids",
+          "created"
+        ],
+        "title": "PushSubscribeResponse",
+        "type": "object"
+      },
+      "PushTestResponse": {
+        "properties": {
+          "sent_at": {
+            "description": "When the push service accepted the test push",
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sent_at"
+        ],
+        "title": "PushTestResponse",
+        "type": "object"
+      },
+      "PushUnsubscribeResponse": {
+        "properties": {
+          "deleted": {
+            "description": "False when there was no such subscription",
+            "title": "Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "PushUnsubscribeResponse",
         "type": "object"
       },
       "RejectedInput": {
@@ -1271,6 +1456,20 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VapidPublicKey": {
+        "properties": {
+          "public_key": {
+            "description": "The applicationServerKey for PushManager.subscribe(): base64url, 65-byte uncompressed P-256 point",
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "title": "VapidPublicKey",
+        "type": "object"
       }
     }
   },
@@ -1283,7 +1482,7 @@
   "paths": {
     "/api/v1/alerts/active": {
       "get": {
-        "description": "Alerts with status `sent`, newest first. Expiry rules arrive with the alert policy\n(Phase 6); until then an alert stays active until its status changes.",
+        "description": "Alerts with status `sent`, newest first. An alert leaves this list when the area's\ntier drops (with hysteresis) or a person cancels it; one waiting for review is not in\nit yet. Each carries the preparation checklist for its tier.",
         "operationId": "list_active_alerts",
         "parameters": [
           {
@@ -1330,6 +1529,80 @@
           }
         },
         "summary": "Alerts currently in force",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/api/v1/alerts/{alert_id}/ack": {
+      "post": {
+        "description": "Stops the resends of an urgent alert to this device's push subscription (given by\nits endpoint). Safe to repeat. Without a known subscription nothing is stored\n(`recorded` false): the page remembers the acknowledgement on the device. 404 when the\nalert does not exist or is no longer in force (hide it then).",
+        "operationId": "ack_alert",
+        "parameters": [
+          {
+            "description": "Alert id",
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "description": "Alert id",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Alert Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/AckRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such alert, or it is not in force"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Acknowledge an alert on this device",
         "tags": [
           "alerts"
         ]
@@ -1411,6 +1684,202 @@
         "summary": "One area with its parameters",
         "tags": [
           "areas"
+        ]
+      }
+    },
+    "/api/v1/push/subscribe": {
+      "delete": {
+        "description": "Delete the subscription with this endpoint. Safe to repeat: `deleted` is false when\nthere was none.",
+        "operationId": "unsubscribe_push",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushUnsubscribeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete a push subscription",
+        "tags": [
+          "push"
+        ]
+      },
+      "post": {
+        "description": "Create the subscription, or update its keys and tambons if the endpoint is already\nknown. 422 for an endpoint that is not an https URL on an allowed push service,\nmalformed keys, or tambon codes that do not exist.",
+        "operationId": "subscribe_push",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscribeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save a push subscription and the tambons it follows",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/push/test": {
+      "post": {
+        "description": "Push the test notification (Thai text from the action templates) to this\nsubscription only, for the onboarding page. 410 means the subscription no longer\nexists at its push service and was removed: subscribe again.",
+        "operationId": "send_test_push",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushTestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No subscription with this endpoint"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The push service dropped it; removed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The push service refused the push"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Web Push is not configured (no VAPID keys)"
+          }
+        },
+        "summary": "Send a test notification to one subscription",
+        "tags": [
+          "push"
+        ]
+      }
+    },
+    "/api/v1/push/vapid-public-key": {
+      "get": {
+        "description": "The VAPID public key a browser passes as `applicationServerKey`. 503 when Web Push is\nnot configured on the server (the page should say notifications are unavailable).",
+        "operationId": "get_vapid_public_key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VapidPublicKey"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Web Push is not configured (no VAPID keys)"
+          }
+        },
+        "summary": "Public key for PushManager.subscribe()",
+        "tags": [
+          "push"
         ]
       }
     },

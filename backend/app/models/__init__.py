@@ -1,7 +1,7 @@
 """SQLAlchemy models. Importing this package registers every table on Base.metadata."""
 
 from app.models.admin_user import AdminUser
-from app.models.alert import Alert, AlertAck
+from app.models.alert import Alert, AlertAck, AlertDelivery
 from app.models.area import Area
 from app.models.base import Base
 from app.models.chat_log import ChatLog
@@ -15,6 +15,7 @@ __all__ = [
     "AdminUser",
     "Alert",
     "AlertAck",
+    "AlertDelivery",
     "Area",
     "Base",
     "ChatLog",

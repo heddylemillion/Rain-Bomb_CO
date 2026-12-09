@@ -108,6 +108,8 @@ services:
       BACKEND_INTERNAL_URL: http://backend:8000
       # Empty: OpenFreeMap "liberty". Read when the dev server starts.
       NEXT_PUBLIC_MAP_STYLE_URL: ${NEXT_PUBLIC_MAP_STYLE_URL:-}
+      # Hostnames of an HTTPS tunnel for testing push on a real phone (README). Empty: localhost only.
+      FRONTEND_ALLOWED_DEV_ORIGINS: ${FRONTEND_ALLOWED_DEV_ORIGINS:-}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     volumes:

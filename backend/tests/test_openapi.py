@@ -106,4 +106,44 @@ def test_operation_ids_are_the_route_function_names() -> None:
         "/api/v1/risk/{area_id}/history": "get_risk_history",
         "/api/v1/alerts/active": "list_active_alerts",
         "/api/v1/status": "get_status",
+        "/api/v1/push/vapid-public-key": "get_vapid_public_key",
     }
+
+
+def _write_operations() -> list[tuple[str, str, dict[str, Any]]]:
+    return [
+        (path, method, op)
+        for path, method, op in _operations()
+        if path.startswith("/api/v1/") and method != "get"
+    ]
+
+
+def test_the_write_endpoints_and_their_operation_ids() -> None:
+    ids = {(method, path): op["operationId"] for path, method, op in _write_operations()}
+    assert ids == {
+        ("post", "/api/v1/push/subscribe"): "subscribe_push",
+        ("delete", "/api/v1/push/subscribe"): "unsubscribe_push",
+        ("post", "/api/v1/push/test"): "send_test_push",
+        ("post", "/api/v1/alerts/{alert_id}/ack"): "ack_alert",
+    }
+
+
+@pytest.mark.parametrize(
+    ("path", "method", "operation"), _write_operations(), ids=lambda v: str(v)[:40]
+)
+def test_every_write_endpoint_documents_its_body_and_responses(
+    path: str, method: str, operation: dict[str, Any]
+) -> None:
+    assert operation.get("summary"), f"{method} {path}: add a summary"
+    assert operation.get("description"), f"{method} {path}: add a docstring"
+    assert "requestBody" in operation
+    ok = operation["responses"]["200"]["content"]["application/json"]["schema"]
+    assert ok["$ref"].startswith("#/components/schemas/")
+    if "{alert_id}" in path:
+        not_found = operation["responses"]["404"]["content"]["application/json"]["schema"]
+        assert not_found["$ref"].endswith("/ErrorResponse")
+
+
+def test_an_ack_needs_no_body() -> None:
+    operation = app.openapi()["paths"]["/api/v1/alerts/{alert_id}/ack"]["post"]
+    assert operation["requestBody"].get("required", False) is False

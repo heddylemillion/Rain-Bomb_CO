@@ -13,12 +13,36 @@ export interface paths {
         };
         /**
          * Alerts currently in force
-         * @description Alerts with status `sent`, newest first. Expiry rules arrive with the alert policy
-         *     (Phase 6); until then an alert stays active until its status changes.
+         * @description Alerts with status `sent`, newest first. An alert leaves this list when the area's
+         *     tier drops (with hysteresis) or a person cancels it; one waiting for review is not in
+         *     it yet. Each carries the preparation checklist for its tier.
          */
         get: operations["list_active_alerts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/{alert_id}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge an alert on this device
+         * @description Stops the resends of an urgent alert to this device's push subscription (given by
+         *     its endpoint). Safe to repeat. Without a known subscription nothing is stored
+         *     (`recorded` false): the page remembers the acknowledgement on the device. 404 when the
+         *     alert does not exist or is no longer in force (hide it then).
+         */
+        post: operations["ack_alert"];
         delete?: never;
         options?: never;
         head?: never;
@@ -57,6 +81,76 @@ export interface paths {
          * @description A tambon's boundary and the fixed parameters the Risk Engine uses.
          */
         get: operations["get_area"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a push subscription and the tambons it follows
+         * @description Create the subscription, or update its keys and tambons if the endpoint is already
+         *     known. 422 for an endpoint that is not an https URL on an allowed push service,
+         *     malformed keys, or tambon codes that do not exist.
+         */
+        post: operations["subscribe_push"];
+        /**
+         * Delete a push subscription
+         * @description Delete the subscription with this endpoint. Safe to repeat: `deleted` is false when
+         *     there was none.
+         */
+        delete: operations["unsubscribe_push"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test notification to one subscription
+         * @description Push the test notification (Thai text from the action templates) to this
+         *     subscription only, for the onboarding page. 410 means the subscription no longer
+         *     exists at its push service and was removed: subscribe again.
+         */
+        post: operations["send_test_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/vapid-public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public key for PushManager.subscribe()
+         * @description The VAPID public key a browser passes as `applicationServerKey`. 503 when Web Push is
+         *     not configured on the server (the page should say notifications are unavailable).
+         */
+        get: operations["get_vapid_public_key"];
         put?: never;
         post?: never;
         delete?: never;
@@ -169,11 +263,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AckRequest */
+        AckRequest: {
+            /**
+             * Endpoint
+             * @description This device's push subscription endpoint, if it has one. Only then is the acknowledgement recorded (and resends to it stop).
+             */
+            endpoint?: string | null;
+        };
+        /** AckResponse */
+        AckResponse: {
+            /**
+             * Acked At
+             * @description When it was first recorded
+             */
+            acked_at: string | null;
+            /** Alert Id */
+            alert_id: number;
+            /**
+             * Recorded
+             * @description An acknowledgement is stored for this device's subscription (now or earlier). False without a known subscription: remember it on the device.
+             */
+            recorded: boolean;
+        };
         /**
          * ActiveAlert
          * @description A warning that has been sent and not yet withdrawn.
          */
         ActiveAlert: {
+            /**
+             * Actions Th
+             * @description Preparation checklist for this tier, from the reviewed action templates
+             */
+            actions_th: string[];
             /** Area Id */
             area_id: number;
             /**
@@ -490,6 +612,74 @@ export interface components {
              * @constant
              */
             type: "MultiPolygon";
+        };
+        /** PushEndpointRequest */
+        PushEndpointRequest: {
+            /**
+             * Endpoint
+             * @description PushSubscription.endpoint: an https URL on an allowed push service
+             */
+            endpoint: string;
+        };
+        /** PushKeys */
+        PushKeys: {
+            /**
+             * Auth
+             * @description base64url, 16-byte auth secret
+             */
+            auth: string;
+            /**
+             * P256Dh
+             * @description base64url, 65-byte P-256 public key
+             */
+            p256dh: string;
+        };
+        /**
+         * PushSubscribeRequest
+         * @description PushSubscription.toJSON() plus the tambons to follow (other keys are ignored).
+         */
+        PushSubscribeRequest: {
+            /**
+             * Area Ids
+             * @description Tambon codes to receive alerts for; duplicates are dropped
+             */
+            area_ids: number[];
+            /**
+             * Endpoint
+             * @description PushSubscription.endpoint: an https URL on an allowed push service
+             */
+            endpoint: string;
+            keys: components["schemas"]["PushKeys"];
+        };
+        /** PushSubscribeResponse */
+        PushSubscribeResponse: {
+            /**
+             * Area Ids
+             * @description The tambons now followed, in ascending order
+             */
+            area_ids: number[];
+            /**
+             * Created
+             * @description False when an existing subscription was updated
+             */
+            created: boolean;
+        };
+        /** PushTestResponse */
+        PushTestResponse: {
+            /**
+             * Sent At
+             * Format: date-time
+             * @description When the push service accepted the test push
+             */
+            sent_at: string;
+        };
+        /** PushUnsubscribeResponse */
+        PushUnsubscribeResponse: {
+            /**
+             * Deleted
+             * @description False when there was no such subscription
+             */
+            deleted: boolean;
         };
         /** RejectedInput */
         RejectedInput: {
@@ -849,6 +1039,14 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VapidPublicKey */
+        VapidPublicKey: {
+            /**
+             * Public Key
+             * @description The applicationServerKey for PushManager.subscribe(): base64url, 65-byte uncompressed P-256 point
+             */
+            public_key: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -877,6 +1075,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActiveAlerts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ack_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Alert id */
+                alert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AckRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AckResponse"];
+                };
+            };
+            /** @description No such alert, or it is not in force */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation Error */
@@ -947,6 +1190,170 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    subscribe_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscribeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsubscribe_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushEndpointRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushUnsubscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_test_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushEndpointRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushTestResponse"];
+                };
+            };
+            /** @description No subscription with this endpoint */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The push service dropped it; removed */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The push service refused the push */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Web Push is not configured (no VAPID keys) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_vapid_public_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VapidPublicKey"];
+                };
+            };
+            /** @description Web Push is not configured (no VAPID keys) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

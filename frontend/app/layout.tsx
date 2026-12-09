@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Thai } from "next/font/google";
 import Link from "next/link";
+import { Suspense } from "react";
 
+import { AlertBanner } from "@/components/AlertBanner";
+import { PushStatus } from "@/components/PushStatus";
+import { PwaSetup } from "@/components/PwaSetup";
 import { t } from "@/lib/i18n";
 
 import "./globals.css";
@@ -17,6 +21,14 @@ const thai = Noto_Sans_Thai({
 export const metadata: Metadata = {
   title: { default: t("app.title"), template: `%s | ${t("app.title")}` },
   description: t("app.description"),
+  // The installable app (PWA): public/manifest.json and public/icons/ (scripts/generate-icons.mjs).
+  manifest: "/manifest.json",
+  icons: {
+    icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  // iOS: open from the home screen without Safari's bars, under the app's short name.
+  appleWebApp: { capable: true, title: t("app.shortName"), statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -30,13 +42,27 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="th" className={thai.variable}>
       <body className="flex min-h-dvh flex-col">
+        <PwaSetup />
         <header className="bg-slate-900 text-white">
-          <div className="mx-auto flex w-full max-w-3xl items-center px-4">
-            <Link href="/" className="flex min-h-14 items-center text-xl font-bold">
+          <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-1">
+            <Link href="/" className="flex min-h-12 items-center text-xl font-bold">
               {t("app.title")}
             </Link>
+            <nav aria-label={t("nav.label")} className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/alerts"
+                className="inline-flex min-h-11 items-center px-2 font-bold underline underline-offset-4"
+              >
+                {t("nav.alerts")}
+              </Link>
+              <PushStatus />
+            </nav>
           </div>
         </header>
+        {/* The banner reads the pathname, which is unknown while prerendering dynamic routes. */}
+        <Suspense fallback={null}>
+          <AlertBanner />
+        </Suspense>
         <div className="flex-1">{children}</div>
         <footer className="border-t border-slate-300 bg-white">
           <p className="mx-auto w-full max-w-3xl px-4 py-4 text-slate-800">{t("common.officialNotice")}</p>

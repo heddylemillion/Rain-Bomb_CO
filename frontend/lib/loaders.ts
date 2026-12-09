@@ -49,6 +49,42 @@ export function parseAreaId(raw: string): number | null {
   return id >= 1 && id <= MAX_AREA_ID ? id : null;
 }
 
+/** A tambon the onboarding page offers to follow. */
+export interface AreaChoice {
+  id: number;
+  name: string;
+  district: string;
+  province: string;
+  /** A sample tambon (iron rule 2): labelled in the list. */
+  simulated: boolean;
+}
+
+/** The tambons a device can follow, by name; "unavailable" when they cannot be loaded. */
+export async function loadAreaChoices(
+  api: Pick<ApiClient, "listAreas">,
+): Promise<{ status: "ok"; areas: AreaChoice[] } | { status: "unavailable" }> {
+  try {
+    const collection = await api.listAreas();
+    if (!Array.isArray(collection?.features)) {
+      report("area choices", "unexpected response shape");
+      return { status: "unavailable" };
+    }
+    const areas = collection.features
+      .map(({ properties }) => ({
+        id: properties.area_id,
+        name: properties.name_th,
+        district: properties.district_th,
+        province: properties.province_th,
+        simulated: properties.is_simulated,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, "th") || a.id - b.id);
+    return { status: "ok", areas };
+  } catch (error) {
+    report("area choices", error);
+    return { status: "unavailable" };
+  }
+}
+
 /** Boundaries and latest scores for the map. Both are needed; either failing is "unavailable". */
 export async function loadMapData(api: Pick<ApiClient, "listAreas" | "getLatestRisk">): Promise<MapData> {
   try {

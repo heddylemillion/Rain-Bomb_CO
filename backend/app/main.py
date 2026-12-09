@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from app.api import health
-from app.api.v1 import alerts, areas, risk, status
+from app.api.v1 import alerts, areas, push, risk, status
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -34,4 +34,5 @@ app.include_router(health.router)
 app.include_router(areas.router)
 app.include_router(risk.router)
 app.include_router(alerts.router)
+app.include_router(push.router)
 app.include_router(status.router)

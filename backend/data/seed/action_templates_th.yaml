@@ -1,0 +1,63 @@
+# =========================================================================================
+# DRAFT - AWAITING EXPERT REVIEW. NOT FOR REAL ALERTS YET.
+# =========================================================================================
+# ASSUMPTION: every text below was drafted by the development team as a placeholder. It
+# must be reviewed by a disaster-management expert (DDPM / local officials) before the
+# pilot (CLAUDE.md section 7, BUILD_PLAN phase 9). When it has been reviewed, set
+# review_status to "reviewed" and reviewed_by to who reviewed it, and when.
+#
+# Alert messages come ONLY from this file. Code fills in nothing but these placeholders:
+#   {area_name}  tambon name             (alert titles and bodies)
+#   {time}       HH:MM, Bangkok time     (when the score was computed / the test was sent)
+#   {score}      risk score 0-100        (from the Risk Engine, never computed elsewhere)
+# Any other {...} is refused when the file is loaded. A literal brace is written {{ or }}.
+#
+# Rules for the wording (CLAUDE.md iron rules):
+#   - Never order an evacuation: point to official notices instead.
+#   - Say what to do first, then why.
+#   - Phone numbers are not included until they have been verified.
+#
+# The worker and the API read this file once at start-up: restart them after editing.
+# Lengths: title at most 120 characters, body at most 400, at most 10 actions of at most
+# 200 characters (a push notification carries about 4 KB).
+
+review_status: draft
+reviewed_by: null
+
+# Put in front of the push title and body when the score is built from simulated data
+# (iron rule 2).
+simulated_prefix: "[ข้อมูลจำลอง] "
+
+alerts:
+  high:
+    # Urgent: flooding possible within 1-3 hours.
+    general:
+      title: "เตือนด่วน: เสี่ยงน้ำท่วมสูง {area_name}"
+      body: >-
+        ย้ายของมีค่า ยา และเอกสารสำคัญขึ้นที่สูงทันที และโปรดปฏิบัติตามประกาศทางการ
+        ความเสี่ยงน้ำท่วม {score}/100 อาจเกิดน้ำท่วมใน 1-3 ชั่วโมง (อัปเดต {time} น.)
+      actions:
+        - "ย้ายของมีค่า ยาประจำตัว และเอกสารสำคัญขึ้นที่สูง"
+        - "ปิดสวิตช์ไฟและแก๊สในจุดที่น้ำอาจท่วมถึง"
+        - "ย้ายรถไปจอดในที่สูง"
+        - "ดูแลผู้สูงอายุ เด็ก และผู้ป่วยในบ้านให้อยู่ใกล้ตัว"
+        - "ห้ามเดินหรือขับรถผ่านทางน้ำไหล"
+        - "ติดตามและปฏิบัติตามประกาศทางการอย่างใกล้ชิด"
+  medium:
+    # Advance: heavy rain possible within about a day.
+    general:
+      title: "เตือนล่วงหน้า: เฝ้าระวังน้ำท่วม {area_name}"
+      body: >-
+        โปรดเตรียมพร้อมตามรายการเตรียมตัว และติดตามประกาศทางการ
+        ความเสี่ยงน้ำท่วม {score}/100 อาจมีฝนหนักในราว 1 วันข้างหน้า (อัปเดต {time} น.)
+      actions:
+        - "เตรียมไฟฉาย แบตเตอรี่สำรอง น้ำดื่ม และอาหารแห้ง"
+        - "เก็บเอกสารสำคัญและยาประจำตัวไว้ในถุงกันน้ำ"
+        - "ชาร์จโทรศัพท์และพาวเวอร์แบงก์ให้เต็ม"
+        - "ทำความสะอาดท่อและรางระบายน้ำรอบบ้าน"
+        - "ติดตามประกาศทางการ"
+
+# Sent by POST /api/v1/push/test from the onboarding page. Only {time} may be used.
+test_notification:
+  title: "ทดสอบการแจ้งเตือน"
+  body: "เครื่องนี้รับการแจ้งเตือนความเสี่ยงน้ำท่วมได้แล้ว (ส่งเมื่อ {time} น.)"

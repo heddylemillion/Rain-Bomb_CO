@@ -1,13 +1,19 @@
 """Background worker entrypoint: `python -m app.workers.scheduler [--scenario S] [--once]`.
 
-Every INGEST_INTERVAL_MINUTES (and once right at start) it fetches new observations from
-the adapters in INGEST_ADAPTERS and stores a fresh risk score for every area
-(app/workers/cycle.py). SIGTERM or SIGINT stop it cleanly.
+Two jobs, both started right away:
+- every INGEST_INTERVAL_MINUTES it fetches new observations from the adapters in
+  INGEST_ADAPTERS, stores a fresh risk score for every area and applies the alert policy
+  (app/workers/cycle.py);
+- every minute it pushes the alerts that are due (services/alerts/dispatcher.py): newly
+  sent or approved ones, retries and resends of urgent alerts nobody acknowledged. Without
+  VAPID keys it only logs that alerts in force are not pushed.
+SIGTERM or SIGINT stop it cleanly.
 
     --scenario rain_bomb   make the mock source simulate a rain bomb (overrides MOCK_SCENARIO)
-    --once                 run a single cycle and exit. Exit code 0: every area scored;
-                           1: the cycle crashed or an area failed; 2: bad configuration or
-                           the database schema is behind the code (run alembic upgrade head)
+    --once                 run a single cycle, then one dispatch, and exit. Exit code 0: every
+                           area scored; 1: the cycle or the dispatch crashed or an area failed;
+                           2: bad configuration or the database schema is behind the code
+                           (run alembic upgrade head)
 """
 
 import argparse
@@ -30,6 +36,10 @@ from sqlalchemy import Engine
 from app.core.config import Settings, get_settings
 from app.core.db import get_engine, get_sessionmaker
 from app.core.logging import configure_logging
+from app.services.alerts.dispatcher import dispatch
+from app.services.alerts.settings import delivery_settings, policy_settings
+from app.services.alerts.templates_th import TemplateError, get_templates
+from app.services.alerts.webpush import PushSender, build_sender
 from app.services.ingestion.base import Adapter
 from app.services.ingestion.mock import SCENARIOS
 from app.services.ingestion.registry import build_adapters
@@ -41,6 +51,9 @@ logger = logging.getLogger("app.workers.scheduler")
 
 # Exit code for a configuration the worker cannot run with (same as argparse errors).
 EXIT_BAD_CONFIG = 2
+# How often alerts that are due are pushed (approvals and resends need not wait for the
+# next scoring cycle).
+DISPATCH_INTERVAL = timedelta(minutes=1)
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "alembic"
 
@@ -58,18 +71,26 @@ def schema_revisions(engine: Engine) -> tuple[str | None, str | None]:
     return current, head
 
 
+def _schema_behind(job: str) -> bool:
+    """True (and logged) when the database is not at the latest migration."""
+    current, head = schema_revisions(get_engine())
+    if current == head:
+        return False
+    # Writing to an older schema would, for one, store duplicate observations.
+    logger.error(
+        "database schema is at revision %s but the code needs %s: run "
+        "`alembic upgrade head`; %s skipped",
+        current,
+        head,
+        job,
+    )
+    return True
+
+
 def run_scheduled_cycle(adapters: Sequence[Adapter], settings: Settings) -> Outcome:
     """One cycle at the current time. Every problem is logged here."""
     try:
-        current, head = schema_revisions(get_engine())
-        if current != head:
-            # Writing to an older schema would, for one, store duplicate observations.
-            logger.error(
-                "database schema is at revision %s but the code needs %s: run "
-                "`alembic upgrade head`; cycle skipped",
-                current,
-                head,
-            )
+        if _schema_behind("cycle"):
             return "schema_behind"
         with get_sessionmaker()() as session:
             report = run_cycle(
@@ -77,6 +98,8 @@ def run_scheduled_cycle(adapters: Sequence[Adapter], settings: Settings) -> Outc
                 adapters,
                 now=datetime.now(UTC),
                 stale_after=timedelta(minutes=settings.stale_threshold_minutes),
+                alert_policy=policy_settings(settings, get_config()),
+                templates=get_templates(),
             )
     except Exception:
         logger.exception("cycle failed; the next one runs as scheduled")
@@ -84,8 +107,30 @@ def run_scheduled_cycle(adapters: Sequence[Adapter], settings: Settings) -> Outc
     return "failed" if report.areas_failed else "ok"
 
 
-def build_scheduler(adapters: Sequence[Adapter], settings: Settings) -> BlockingScheduler:
-    """The scheduler with its one job: a cycle every INGEST_INTERVAL_MINUTES."""
+def run_scheduled_dispatch(sender: PushSender | None, settings: Settings) -> Outcome:
+    """Push what is due at the current time. Every problem is logged here."""
+    try:
+        if _schema_behind("dispatch"):
+            return "schema_behind"
+        with get_sessionmaker()() as session:
+            dispatch(
+                session,
+                sender,
+                now=datetime.now(UTC),
+                settings=delivery_settings(settings, get_config()),
+                templates=get_templates(),
+            )
+    except Exception:
+        logger.exception("dispatch failed; the next one runs in a minute")
+        return "failed"
+    return "ok"
+
+
+def build_scheduler(
+    adapters: Sequence[Adapter], settings: Settings, sender: PushSender | None = None
+) -> BlockingScheduler:
+    """The scheduler with its two jobs: a cycle every INGEST_INTERVAL_MINUTES and a
+    dispatch every DISPATCH_INTERVAL. They run in separate threads."""
     scheduler = BlockingScheduler(timezone=UTC)
     scheduler.add_job(
         run_scheduled_cycle,
@@ -97,6 +142,17 @@ def build_scheduler(adapters: Sequence[Adapter], settings: Settings) -> Blocking
         max_instances=1,  # a slow cycle is never overlapped by the next one
         coalesce=True,  # after a stall, missed runs collapse into one ...
         misfire_grace_time=None,  # ... which runs however late it is (default: 1 s)
+    )
+    scheduler.add_job(
+        run_scheduled_dispatch,
+        "interval",
+        args=(sender, settings),
+        id="dispatch_alerts",
+        seconds=DISPATCH_INTERVAL.total_seconds(),
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=None,
     )
     return scheduler
 
@@ -118,21 +174,32 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(settings.log_level)
     scenario = args.scenario or settings.mock_scenario
     try:
-        get_config()  # a broken risk_weights.yaml stops the worker now, not every cycle
+        # A broken risk_weights.yaml or action_templates_th.yaml stops the worker now, not
+        # every cycle.
+        get_config()
+        get_templates()
         adapters = build_adapters(settings.ingest_adapter_names, scenario=scenario)
-    except (RiskConfigError, ValueError) as error:
+    except (RiskConfigError, TemplateError, ValueError) as error:
         logger.error("cannot start the worker: %s", error)
         return EXIT_BAD_CONFIG
+    sender = build_sender(settings)
+    if sender is None:
+        logger.warning(
+            "Web Push is off (no usable VAPID keys): alerts are raised and stored but not "
+            "pushed; see python -m app.scripts.generate_vapid"
+        )
     description = (
         f"adapters {', '.join(a.name for a in adapters)}, scenario {scenario}, "
-        f"every {settings.ingest_interval_minutes} min"
+        f"every {settings.ingest_interval_minutes} min, push {'on' if sender else 'off'}"
     )
 
     if args.once:
-        logger.info("worker running one cycle (%s)", description)
-        return _ONCE_EXIT_CODES[run_scheduled_cycle(adapters, settings)]
+        logger.info("worker running one cycle and one dispatch (%s)", description)
+        cycle_outcome = run_scheduled_cycle(adapters, settings)
+        dispatch_outcome = run_scheduled_dispatch(sender, settings)
+        return max(_ONCE_EXIT_CODES[cycle_outcome], _ONCE_EXIT_CODES[dispatch_outcome])
 
-    scheduler = build_scheduler(adapters, settings)
+    scheduler = build_scheduler(adapters, settings, sender)
 
     def request_stop(_signum: int, _frame: FrameType | None) -> None:
         # A cycle already running is not interrupted: wait for it, then stop.
