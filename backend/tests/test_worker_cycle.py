@@ -7,7 +7,6 @@ from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Area, Observation, RiskScore
-from app.scripts.seed import DATA_DIR, load_cn_table, load_tambons, seed_areas
 from app.services.ingestion.base import Adapter, AdapterError
 from app.services.ingestion.mock import MockAdapter
 from app.services.risk_engine.config import load_config
@@ -16,17 +15,6 @@ from app.workers.cycle import run_cycle
 NOW = datetime(2026, 12, 9, 10, 7, tzinfo=UTC)
 STALE = timedelta(minutes=60)
 AREA_IDS = (990101, 990102)
-
-
-@pytest.fixture
-def seeded(db_session: Session) -> Session:
-    seed_areas(
-        db_session,
-        load_tambons(DATA_DIR / "pilot_tambon.geojson"),
-        load_cn_table(DATA_DIR / "cn_table.csv"),
-    )
-    db_session.commit()
-    return db_session
 
 
 def mock(at: datetime = NOW, scenario: str = "normal") -> MockAdapter:

@@ -1,0 +1,1612 @@
+{
+  "components": {
+    "schemas": {
+      "ActiveAlert": {
+        "description": "A warning that has been sent and not yet withdrawn.",
+        "properties": {
+          "area_id": {
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "computed_at": {
+            "description": "When that score was computed",
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_simulated": {
+            "description": "That score was built from simulated data",
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "is_stale": {
+            "description": "That score is stale (same rule as /risk)",
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "message_th": {
+            "description": "Message from the reviewed action templates",
+            "title": "Message Th",
+            "type": "string"
+          },
+          "name_th": {
+            "title": "Name Th",
+            "type": "string"
+          },
+          "risk_score_id": {
+            "description": "The score the alert was raised on",
+            "title": "Risk Score Id",
+            "type": "integer"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "tier": {
+            "description": "medium: advance, high: urgent",
+            "enum": [
+              "medium",
+              "high"
+            ],
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "area_id",
+          "name_th",
+          "tier",
+          "message_th",
+          "created_at",
+          "sent_at",
+          "risk_score_id",
+          "computed_at",
+          "is_simulated",
+          "is_stale"
+        ],
+        "title": "ActiveAlert",
+        "type": "object"
+      },
+      "ActiveAlerts": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "items": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/ActiveAlert"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checked_at",
+          "items"
+        ],
+        "title": "ActiveAlerts",
+        "type": "object"
+      },
+      "AreaCollection": {
+        "description": "Every area as a GeoJSON FeatureCollection (ready for MapLibre).",
+        "properties": {
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/AreaFeature"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "type": {
+            "const": "FeatureCollection",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "features"
+        ],
+        "title": "AreaCollection",
+        "type": "object"
+      },
+      "AreaDetail": {
+        "description": "One area as a GeoJSON Feature, with its parameters.",
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/MultiPolygon"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/AreaDetailProperties"
+          },
+          "type": {
+            "const": "Feature",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "geometry",
+          "properties"
+        ],
+        "title": "AreaDetail",
+        "type": "object"
+      },
+      "AreaDetailProperties": {
+        "properties": {
+          "area_id": {
+            "description": "Tambon code (same as the feature id)",
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "bank_height_m": {
+            "description": "Canal bank height (m)",
+            "title": "Bank Height M",
+            "type": "number"
+          },
+          "canal_station_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nearest canal gauge, if known",
+            "title": "Canal Station Id"
+          },
+          "cn": {
+            "description": "SCS Curve Number",
+            "title": "Cn",
+            "type": "number"
+          },
+          "district_th": {
+            "title": "District Th",
+            "type": "string"
+          },
+          "drain_capacity_mm_hr": {
+            "description": "Drainage capacity (mm/hr)",
+            "title": "Drain Capacity Mm Hr",
+            "type": "number"
+          },
+          "elevation_pctile": {
+            "description": "Elevation percentile, 0 = lowest",
+            "title": "Elevation Pctile",
+            "type": "number"
+          },
+          "exposure": {
+            "description": "Vulnerability of the area, 0-1",
+            "title": "Exposure",
+            "type": "number"
+          },
+          "is_simulated": {
+            "description": "Invented sample data, not a real tambon",
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "name_th": {
+            "title": "Name Th",
+            "type": "string"
+          },
+          "province_th": {
+            "title": "Province Th",
+            "type": "string"
+          },
+          "soil_group": {
+            "description": "Hydrologic soil group",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "title": "Soil Group",
+            "type": "string"
+          },
+          "tide_station_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nearest tide station, if known",
+            "title": "Tide Station Id"
+          }
+        },
+        "required": [
+          "area_id",
+          "name_th",
+          "district_th",
+          "province_th",
+          "is_simulated",
+          "cn",
+          "soil_group",
+          "elevation_pctile",
+          "drain_capacity_mm_hr",
+          "bank_height_m",
+          "exposure",
+          "tide_station_id",
+          "canal_station_id"
+        ],
+        "title": "AreaDetailProperties",
+        "type": "object"
+      },
+      "AreaFeature": {
+        "description": "One area as a GeoJSON Feature.",
+        "properties": {
+          "geometry": {
+            "$ref": "#/components/schemas/MultiPolygon"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/AreaProperties"
+          },
+          "type": {
+            "const": "Feature",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "geometry",
+          "properties"
+        ],
+        "title": "AreaFeature",
+        "type": "object"
+      },
+      "AreaProperties": {
+        "properties": {
+          "area_id": {
+            "description": "Tambon code (same as the feature id)",
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "district_th": {
+            "title": "District Th",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "Invented sample data, not a real tambon",
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "name_th": {
+            "title": "Name Th",
+            "type": "string"
+          },
+          "province_th": {
+            "title": "Province Th",
+            "type": "string"
+          }
+        },
+        "required": [
+          "area_id",
+          "name_th",
+          "district_th",
+          "province_th",
+          "is_simulated"
+        ],
+        "title": "AreaProperties",
+        "type": "object"
+      },
+      "AreaStatus": {
+        "description": "Freshness of one area's risk score.",
+        "properties": {
+          "area_id": {
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "is_simulated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest score is simulated; null if none",
+            "title": "Is Simulated"
+          },
+          "is_stale": {
+            "description": "Show 'ข้อมูลล่าช้า' (same rule as /risk): no score, the latest score is older than STALE_THRESHOLD_MINUTES, or some of its inputs were stale",
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "latest_computed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its latest score was computed",
+            "title": "Latest Computed At"
+          },
+          "missing_inputs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inputs of the latest score that were missing, stale or rejected (scored with a fallback): 'ข้อมูลไม่ครบ'; empty when all were live; null if no score",
+            "title": "Missing Inputs"
+          },
+          "name_th": {
+            "title": "Name Th",
+            "type": "string"
+          },
+          "stale_inputs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inputs of the latest score whose data was too old; null if no score",
+            "title": "Stale Inputs"
+          }
+        },
+        "required": [
+          "area_id",
+          "name_th",
+          "latest_computed_at",
+          "is_stale",
+          "is_simulated",
+          "stale_inputs",
+          "missing_inputs"
+        ],
+        "title": "AreaStatus",
+        "type": "object"
+      },
+      "CompoundComponent": {
+        "additionalProperties": true,
+        "properties": {
+          "bonus": {
+            "title": "Bonus",
+            "type": "integer"
+          },
+          "drainage_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drainage Ratio"
+          },
+          "drainage_ratio_min": {
+            "title": "Drainage Ratio Min",
+            "type": "number"
+          },
+          "evaluated": {
+            "description": "False when tide_pctile or the drainage ratio was missing",
+            "title": "Evaluated",
+            "type": "boolean"
+          },
+          "tide_pctile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tide Pctile"
+          },
+          "tide_pctile_min": {
+            "title": "Tide Pctile Min",
+            "type": "number"
+          },
+          "triggered": {
+            "title": "Triggered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "evaluated",
+          "triggered",
+          "bonus",
+          "tide_pctile",
+          "tide_pctile_min",
+          "drainage_ratio",
+          "drainage_ratio_min"
+        ],
+        "title": "CompoundComponent",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "description": "Body of an error response (404 and the like).",
+        "properties": {
+          "detail": {
+            "description": "What went wrong, in English",
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "FactorComponent": {
+        "additionalProperties": true,
+        "properties": {
+          "contribution": {
+            "description": "weight x value",
+            "title": "Contribution",
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "observed",
+              "fallback",
+              "area"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "description": "Factor after clipping, 0-1",
+            "title": "Value",
+            "type": "number"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "weight",
+          "contribution",
+          "source"
+        ],
+        "title": "FactorComponent",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "description": "Liveness payload: the process is up and serving requests.",
+        "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "InputSource": {
+        "additionalProperties": true,
+        "description": "Where one input came from (written by the worker). Other keys depend on the input:\nsource, issued_at, valid_for, observed_at, and for rain `observed` / `forecast`.",
+        "properties": {
+          "is_simulated": {
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "stale",
+              "no_data"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "is_simulated"
+        ],
+        "title": "InputSource",
+        "type": "object"
+      },
+      "MultiPolygon": {
+        "description": "GeoJSON MultiPolygon in WGS 84 (EPSG:4326), longitude first.",
+        "properties": {
+          "coordinates": {
+            "items": {
+              "items": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "const": "MultiPolygon",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "MultiPolygon",
+        "type": "object"
+      },
+      "RejectedInput": {
+        "additionalProperties": true,
+        "properties": {
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "value",
+          "reason"
+        ],
+        "title": "RejectedInput",
+        "type": "object"
+      },
+      "RiskComponents": {
+        "additionalProperties": true,
+        "description": "Every value behind a score, so that it can be explained without recomputing.",
+        "properties": {
+          "area": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Area parameters used",
+            "title": "Area",
+            "type": "object"
+          },
+          "base_score": {
+            "description": "Score before the compound bonus",
+            "title": "Base Score",
+            "type": "integer"
+          },
+          "capped": {
+            "title": "Capped",
+            "type": "boolean"
+          },
+          "compound": {
+            "$ref": "#/components/schemas/CompoundComponent"
+          },
+          "derived": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Intermediate values, unclipped",
+            "title": "Derived",
+            "type": "object"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "exposure_multiplier": {
+            "title": "Exposure Multiplier",
+            "type": "number"
+          },
+          "factors": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FactorComponent"
+            },
+            "title": "Factors",
+            "type": "object"
+          },
+          "hazard": {
+            "title": "Hazard",
+            "type": "number"
+          },
+          "input_sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InputSource"
+            },
+            "title": "Input Sources",
+            "type": "object"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Inputs as used; null = missing",
+            "title": "Inputs",
+            "type": "object"
+          },
+          "max_score": {
+            "title": "Max Score",
+            "type": "integer"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "rejected_inputs": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedInput"
+            },
+            "title": "Rejected Inputs",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "tiers": {
+            "$ref": "#/components/schemas/TierThresholds"
+          }
+        },
+        "required": [
+          "engine_version",
+          "inputs",
+          "area",
+          "derived",
+          "factors",
+          "hazard",
+          "exposure_multiplier",
+          "base_score",
+          "compound",
+          "score",
+          "max_score",
+          "capped",
+          "tiers",
+          "missing_inputs",
+          "rejected_inputs"
+        ],
+        "title": "RiskComponents",
+        "type": "object"
+      },
+      "RiskDetail": {
+        "description": "The latest score of one area, with everything behind it.",
+        "properties": {
+          "area_id": {
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "components": {
+            "$ref": "#/components/schemas/RiskComponents"
+          },
+          "compound_flag": {
+            "description": "High tide and overloaded drains at the same time",
+            "title": "Compound Flag",
+            "type": "boolean"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "data_version": {
+            "description": "Fingerprint of the observations used",
+            "title": "Data Version",
+            "type": "string"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "Built from simulated data: show 'ข้อมูลจำลอง'",
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "is_stale": {
+            "description": "Show 'ข้อมูลล่าช้า': the score is older than STALE_THRESHOLD_MINUTES, or some of its inputs were stale",
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "missing_inputs": {
+            "description": "Inputs scored with a fallback (stale, never available or rejected)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "name_th": {
+            "title": "Name Th",
+            "type": "string"
+          },
+          "score": {
+            "description": "0-100, from the Risk Engine only",
+            "title": "Score",
+            "type": "integer"
+          },
+          "stale_inputs": {
+            "description": "Inputs whose newest data was too old",
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Inputs",
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "valid_for": {
+            "format": "date-time",
+            "title": "Valid For",
+            "type": "string"
+          }
+        },
+        "required": [
+          "area_id",
+          "name_th",
+          "score",
+          "tier",
+          "computed_at",
+          "valid_for",
+          "compound_flag",
+          "is_simulated",
+          "is_stale",
+          "stale_inputs",
+          "missing_inputs",
+          "engine_version",
+          "data_version",
+          "components"
+        ],
+        "title": "RiskDetail",
+        "type": "object"
+      },
+      "RiskHistory": {
+        "description": "An area's scores over a time window, oldest first.",
+        "properties": {
+          "area_id": {
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "hours": {
+            "title": "Hours",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RiskHistoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "area_id",
+          "hours",
+          "since",
+          "until",
+          "items"
+        ],
+        "title": "RiskHistory",
+        "type": "object"
+      },
+      "RiskHistoryItem": {
+        "description": "One past score. Its age is expected (it is history), so there is no is_stale here:\nstale_inputs says whether the data was already stale when it was computed.",
+        "properties": {
+          "compound_flag": {
+            "title": "Compound Flag",
+            "type": "boolean"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_simulated": {
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "missing_inputs": {
+            "description": "Inputs scored with a fallback",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "stale_inputs": {
+            "description": "Inputs that were stale when it was computed",
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Inputs",
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "valid_for": {
+            "format": "date-time",
+            "title": "Valid For",
+            "type": "string"
+          }
+        },
+        "required": [
+          "computed_at",
+          "valid_for",
+          "score",
+          "tier",
+          "compound_flag",
+          "is_simulated",
+          "engine_version",
+          "stale_inputs",
+          "missing_inputs"
+        ],
+        "title": "RiskHistoryItem",
+        "type": "object"
+      },
+      "RiskLatestResponse": {
+        "description": "The latest score of every area (for the map).",
+        "properties": {
+          "areas_without_score": {
+            "description": "Areas the worker has not scored yet",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Areas Without Score",
+            "type": "array"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RiskSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "stale_threshold_minutes": {
+            "title": "Stale Threshold Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_at",
+          "stale_threshold_minutes",
+          "items",
+          "areas_without_score"
+        ],
+        "title": "RiskLatestResponse",
+        "type": "object"
+      },
+      "RiskSummary": {
+        "description": "The latest score of one area.",
+        "properties": {
+          "area_id": {
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "compound_flag": {
+            "description": "High tide and overloaded drains at the same time",
+            "title": "Compound Flag",
+            "type": "boolean"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "Built from simulated data: show 'ข้อมูลจำลอง'",
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "is_stale": {
+            "description": "Show 'ข้อมูลล่าช้า': the score is older than STALE_THRESHOLD_MINUTES, or some of its inputs were stale",
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "missing_inputs": {
+            "description": "Inputs scored with a fallback (stale, never available or rejected)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "name_th": {
+            "title": "Name Th",
+            "type": "string"
+          },
+          "score": {
+            "description": "0-100, from the Risk Engine only",
+            "title": "Score",
+            "type": "integer"
+          },
+          "stale_inputs": {
+            "description": "Inputs whose newest data was too old",
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Inputs",
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "valid_for": {
+            "format": "date-time",
+            "title": "Valid For",
+            "type": "string"
+          }
+        },
+        "required": [
+          "area_id",
+          "name_th",
+          "score",
+          "tier",
+          "computed_at",
+          "valid_for",
+          "compound_flag",
+          "is_simulated",
+          "is_stale",
+          "stale_inputs",
+          "missing_inputs",
+          "engine_version"
+        ],
+        "title": "RiskSummary",
+        "type": "object"
+      },
+      "SourceStatus": {
+        "description": "Freshness of one data source.",
+        "properties": {
+          "configured": {
+            "description": "Written by an adapter in INGEST_ADAPTERS under MOCK_SCENARIO (the mock writes mock_<scenario> during a drill)",
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "forecast_is_stale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest forecast issue older than STALE_THRESHOLD_MINUTES; null if the source has never provided forecasts",
+            "title": "Forecast Is Stale"
+          },
+          "is_simulated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source has stored simulated data; null when it has no data",
+            "title": "Is Simulated"
+          },
+          "is_stale": {
+            "description": "No data at all, or any kind of data it provides (observed or forecast) is stale",
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "latest_forecast_issued_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest forecast issue",
+            "title": "Latest Forecast Issued At"
+          },
+          "latest_observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest observed value",
+            "title": "Latest Observed At"
+          },
+          "observed_is_stale": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Newest observed value older than STALE_THRESHOLD_MINUTES; null if the source has never provided observed values",
+            "title": "Observed Is Stale"
+          },
+          "source": {
+            "description": "Adapter name, as in observation.source",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "configured",
+          "latest_observed_at",
+          "latest_forecast_issued_at",
+          "observed_is_stale",
+          "forecast_is_stale",
+          "is_stale",
+          "is_simulated"
+        ],
+        "title": "SourceStatus",
+        "type": "object"
+      },
+      "StatusResponse": {
+        "description": "System status: how fresh each data source and each area's score is.",
+        "properties": {
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/AreaStatus"
+            },
+            "title": "Areas",
+            "type": "array"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceStatus"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "stale_threshold_minutes": {
+            "title": "Stale Threshold Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "checked_at",
+          "stale_threshold_minutes",
+          "sources",
+          "areas"
+        ],
+        "title": "StatusResponse",
+        "type": "object"
+      },
+      "TierThresholds": {
+        "additionalProperties": true,
+        "properties": {
+          "high_min": {
+            "title": "High Min",
+            "type": "integer"
+          },
+          "medium_min": {
+            "title": "Medium Min",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "medium_min",
+          "high_min"
+        ],
+        "title": "TierThresholds",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Flood risk from rain bombs, per tambon. Every risk number comes from the Risk Engine and carries computed_at, is_simulated and is_stale.",
+    "title": "Rain Burst Early Warning API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/alerts/active": {
+      "get": {
+        "description": "Alerts with status `sent`, newest first. Expiry rules arrive with the alert policy\n(Phase 6); until then an alert stays active until its status changes.",
+        "operationId": "list_active_alerts",
+        "parameters": [
+          {
+            "description": "Only this area (tambon code)",
+            "in": "query",
+            "name": "area_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this area (tambon code)",
+              "title": "Area Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveAlerts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Alerts currently in force",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/api/v1/areas": {
+      "get": {
+        "description": "Every tambon with its boundary, for the map. Fixed data: no risk numbers here.",
+        "operationId": "list_areas",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreaCollection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "All areas as GeoJSON",
+        "tags": [
+          "areas"
+        ]
+      }
+    },
+    "/api/v1/areas/{area_id}": {
+      "get": {
+        "description": "A tambon's boundary and the fixed parameters the Risk Engine uses.",
+        "operationId": "get_area",
+        "parameters": [
+          {
+            "description": "Tambon code",
+            "in": "path",
+            "name": "area_id",
+            "required": true,
+            "schema": {
+              "description": "Tambon code",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Area Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreaDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One area with its parameters",
+        "tags": [
+          "areas"
+        ]
+      }
+    },
+    "/api/v1/risk/latest": {
+      "get": {
+        "description": "The newest score of each area, for colouring the map.",
+        "operationId": "get_latest_risk",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskLatestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Latest score of every area",
+        "tags": [
+          "risk"
+        ]
+      }
+    },
+    "/api/v1/risk/{area_id}": {
+      "get": {
+        "description": "The newest score of an area and every value behind it (`components`).",
+        "operationId": "get_risk",
+        "parameters": [
+          {
+            "description": "Tambon code",
+            "in": "path",
+            "name": "area_id",
+            "required": true,
+            "schema": {
+              "description": "Tambon code",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Area Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Latest score of one area, with its explanation",
+        "tags": [
+          "risk"
+        ]
+      }
+    },
+    "/api/v1/risk/{area_id}/history": {
+      "get": {
+        "description": "Every score of an area computed in the last `hours` hours, oldest first.",
+        "operationId": "get_risk_history",
+        "parameters": [
+          {
+            "description": "Tambon code",
+            "in": "path",
+            "name": "area_id",
+            "required": true,
+            "schema": {
+              "description": "Tambon code",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Area Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How far back to look",
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 48,
+              "description": "How far back to look",
+              "maximum": 720,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scores of one area over time",
+        "tags": [
+          "risk"
+        ]
+      }
+    },
+    "/api/v1/status": {
+      "get": {
+        "description": "Freshness of each source and each area's latest score. Needs no login.",
+        "operationId": "get_status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Freshness of sources and scores",
+        "tags": [
+          "status"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Liveness probe. It does not touch the database.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  }
+}

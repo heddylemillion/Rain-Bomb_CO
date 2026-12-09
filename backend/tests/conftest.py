@@ -1,6 +1,8 @@
 import logging
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from alembic import command
@@ -13,6 +15,9 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.db import get_engine, get_sessionmaker
 from app.core.logging import HANDLER_NAME
+
+if TYPE_CHECKING:
+    from fastapi.testclient import TestClient
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 TEST_DATABASE_SUFFIX = "_test"
@@ -202,3 +207,37 @@ def db_session(test_engine: Engine) -> Iterator[Session]:
         session.close()
         transaction.rollback()
         connection.close()
+
+
+# The fixed "current time" of API tests (get_now is overridden with it).
+API_NOW = datetime(2026, 12, 9, 10, 7, tzinfo=UTC)
+
+
+@pytest.fixture
+def seeded(db_session: Session) -> Session:
+    """db_session with the two sample tambons from data/seed loaded."""
+    from app.scripts.seed import DATA_DIR, load_cn_table, load_tambons, seed_areas
+
+    seed_areas(
+        db_session,
+        load_tambons(DATA_DIR / "pilot_tambon.geojson"),
+        load_cn_table(DATA_DIR / "cn_table.csv"),
+    )
+    db_session.commit()
+    return db_session
+
+
+@pytest.fixture
+def client(db_session: Session) -> Iterator["TestClient"]:
+    """API client on db_session, with the current time fixed at API_NOW."""
+    from fastapi.testclient import TestClient
+
+    from app.api.deps import get_db, get_now
+    from app.main import app
+
+    app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[get_now] = lambda: API_NOW
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()

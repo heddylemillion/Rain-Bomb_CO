@@ -1,14 +1,41 @@
 # API
 
 สรุป endpoint ของ backend ต้องอัปเดตไฟล์นี้ทุกครั้งที่เพิ่มหรือเปลี่ยน endpoint
-เมื่อ backend รันอยู่ ดูเอกสารแบบโต้ตอบ (OpenAPI) ได้ที่ `/docs`
+เมื่อ backend รันอยู่ ดูเอกสารแบบโต้ตอบ (OpenAPI) ได้ที่ `/docs` ส่วน frontend เรียกผ่าน typed client ที่ `frontend/lib/api.ts` (ดูหัวข้อท้ายไฟล์)
 
 ## Endpoint ที่มีอยู่
 
-| Method | Path | ใช้ทำอะไร | Response schema |
+ทุก endpoint ด้านล่างเป็น `GET` อ่านอย่างเดียว ไม่ต้องล็อกอิน
+
+| Path | ใช้ทำอะไร | Response schema | Client |
 |---|---|---|---|
-| GET | `/health` | ตรวจว่า process ของ API ยังรับ request ได้ | `HealthResponse` |
-| GET | `/api/v1/status` | ความสดของข้อมูลแต่ละแหล่งและคะแนนล่าสุดของแต่ละตำบล ไม่ต้องล็อกอิน | `StatusResponse` |
+| `/health` | ตรวจว่า process ของ API ยังรับ request ได้ | `HealthResponse` | – |
+| `/api/v1/areas` | ขอบเขตทุกตำบลเป็น GeoJSON (สำหรับแผนที่) | `AreaCollection` | `listAreas()` |
+| `/api/v1/areas/{area_id}` | ตำบลเดียว พร้อมพารามิเตอร์ที่ Risk Engine ใช้ | `AreaDetail` | `getArea(id)` |
+| `/api/v1/risk/latest` | คะแนนล่าสุดของทุกตำบล | `RiskLatestResponse` | `getLatestRisk()` |
+| `/api/v1/risk/{area_id}` | คะแนนล่าสุดของตำบลเดียว พร้อมเหตุผล (`components`) | `RiskDetail` | `getRisk(id)` |
+| `/api/v1/risk/{area_id}/history` | คะแนนย้อนหลัง | `RiskHistory` | `getRiskHistory(id, {hours})` |
+| `/api/v1/alerts/active` | การเตือนที่ยังมีผล | `ActiveAlerts` | `getActiveAlerts({areaId})` |
+| `/api/v1/status` | ความสดของข้อมูลแต่ละแหล่งและคะแนนล่าสุดของแต่ละตำบล | `StatusResponse` | `getStatus()` |
+
+เวลาทั้งหมดเป็น UTC รูปแบบ ISO 8601 (`2026-12-09T10:07:00Z`) error ตอบเป็น `{"detail": "..."}` (ภาษาอังกฤษ ข้อความภาษาไทยอยู่ฝั่ง frontend)
+พารามิเตอร์ผิดชนิดหรือนอกช่วงได้ `422` (รหัสตำบลต้องอยู่ระหว่าง 1 ถึง 2147483647) ตำบลที่ไม่มีได้ `404`
+
+## ข้อมูลจำลองและข้อมูลล่าช้า (กฎเหล็กข้อ 2 และ 3)
+
+ทุกรายการที่มีตัวเลขความเสี่ยง (`RiskSummary`, `RiskDetail`, `RiskHistoryItem`, `ActiveAlert`) มี `computed_at` และ `is_simulated` เสมอ
+ส่วนตำบล (`/areas`) เป็นข้อมูลตั้งต้น ไม่มีการคำนวณ จึงมีแค่ `is_simulated`
+
+- `is_simulated: true` → ต้องแสดงป้าย "ข้อมูลจำลอง" บนการ์ดหรือแผนที่นั้น
+- `is_stale: true` → ต้องแสดง "ข้อมูลล่าช้า" เป็นจริงเมื่อ
+  1. คะแนนคำนวณไว้นานกว่า `STALE_THRESHOLD_MINUTES` (worker หยุดคำนวณ) **หรือ**
+  2. ข้อมูลบางตัวที่อยู่เบื้องหลังคะแนนล่าช้าตอนคำนวณ (`stale_inputs` ไม่ว่าง) คือแหล่งนั้น**เคย**ส่งข้อมูลแต่ข้อมูลล่าสุดเก่ากว่าเกณฑ์
+     ไม่ว่าจะเก่ามากแค่ไหน (แหล่งที่ล่มหลายวันยังนับว่าล่าช้า)
+  กติกานี้คำนวณที่เดียว (`app/services/risk_view.py`) และใช้เหมือนกันใน `/risk`, `/alerts/active` และ `/status`
+- `missing_inputs`: input ที่ใช้ค่า fallback ไม่ว่าจะเพราะล่าช้า ไม่เคยมีข้อมูล หรือถูกปฏิเสธ ใช้บอกว่าคะแนนนี้ "ข้อมูลไม่ครบ"
+  ตำบลที่ไม่มีสถานีน้ำทะเลจะมี `tide_*` ใน `missing_inputs` ตลอดแต่ไม่นับว่าล่าช้า
+
+ตัวเลขทุกตัวมาจาก Risk Engine (`risk_score`) API ไม่คำนวณหรือปรับคะแนนเอง (กฎเหล็กข้อ 1)
 
 ### GET /health
 
@@ -23,6 +50,77 @@ curl http://localhost:8000/health
 {"status": "ok"}
 ```
 
+### GET /api/v1/areas
+
+ทุกตำบลเป็น GeoJSON `FeatureCollection` ใช้กับ MapLibre ได้ทันที `geometry` เป็น `MultiPolygon` (WGS 84, ลองจิจูดก่อน)
+`id` ของ feature คือรหัสตำบล properties: `area_id`, `name_th`, `district_th`, `province_th`, `is_simulated`
+
+```json
+{"type": "FeatureCollection", "features": [
+  {"type": "Feature", "id": 990101,
+   "geometry": {"type": "MultiPolygon", "coordinates": [[[[100.5, 13.0], ...]]]},
+   "properties": {"area_id": 990101, "name_th": "ตำบลสมมติหนึ่ง", "district_th": "อำเภอสมมติ",
+                  "province_th": "จังหวัดสมมติ", "is_simulated": true}}
+]}
+```
+
+### GET /api/v1/areas/{area_id}
+
+ตำบลเดียวเป็น GeoJSON `Feature` properties เพิ่มจากด้านบน: `cn`, `soil_group`, `elevation_pctile`, `drain_capacity_mm_hr`,
+`bank_height_m`, `exposure`, `tide_station_id`, `canal_station_id` (สองตัวหลัง `null` ถ้ายังไม่ทราบ) ไม่พบ → `404`
+
+### GET /api/v1/risk/latest
+
+คะแนนล่าสุดของทุกตำบลที่เคยคำนวณ ใช้ระบายสีแผนที่
+
+| field | ความหมาย |
+|---|---|
+| `checked_at` | เวลาที่ตอบ |
+| `stale_threshold_minutes` | เกณฑ์ "ล่าช้า" ที่ใช้ |
+| `items[]` | `RiskSummary` หนึ่งรายการต่อตำบล เรียงตามรหัสตำบล |
+| `areas_without_score` | รหัสตำบลที่ worker ยังไม่เคยคำนวณ (ให้แสดงว่า "ยังไม่มีข้อมูล") |
+
+`RiskSummary`: `area_id`, `name_th`, `score` (0–100), `tier` (`low` / `medium` / `high`), `computed_at`, `valid_for`,
+`compound_flag` (น้ำทะเลหนุนพร้อมฝนเกินการระบาย), `is_simulated`, `is_stale`, `stale_inputs`, `missing_inputs`, `engine_version`
+
+```json
+{"checked_at": "2026-12-09T10:07:00Z", "stale_threshold_minutes": 90, "areas_without_score": [],
+ "items": [{"area_id": 990101, "name_th": "ตำบลสมมติหนึ่ง", "score": 100, "tier": "high",
+            "computed_at": "2026-12-09T10:02:00Z", "valid_for": "2026-12-09T10:02:00Z", "compound_flag": true,
+            "is_simulated": true, "is_stale": false, "stale_inputs": [], "missing_inputs": [],
+            "engine_version": "rules-1.1.0"}]}
+```
+
+### GET /api/v1/risk/{area_id}
+
+`RiskSummary` ของตำบลนั้น และเพิ่ม
+- `data_version`: ลายนิ้วมือของ observation ที่ใช้ (ข้อมูลชุดเดียวกันได้ค่าเดียวกัน)
+- `components`: ทุกค่าเบื้องหลังคะแนน (ปัจจัย น้ำหนัก ส่วนที่แต่ละปัจจัยเพิ่ม compound เกณฑ์ tier และที่มาของ input แต่ละตัวใน `input_sources`)
+  โครงสร้างละเอียดอยู่ใน [RISK_METHOD.md หัวข้อ 7](RISK_METHOD.md) ใช้สร้างข้อความเหตุผลภาษาไทยและให้แชทบอทอธิบาย
+
+ถ้ามีหลายคะแนนเวลาเดียวกันพอดี ทุก endpoint เลือกคะแนนที่เป็นข้อมูลจำลองก่อน (ป้ายที่ปลอดภัยกว่า) แล้วจึงแถวที่ใหม่กว่า
+
+`404` มีสองกรณีที่ข้อความต่างกัน: `area 1 not found` (ไม่มีตำบลนี้) และ `area 990101 has no risk score yet` (ยังไม่เคยคำนวณ)
+
+### GET /api/v1/risk/{area_id}/history
+
+คะแนนที่คำนวณในช่วง `hours` ชั่วโมงล่าสุด (ค่าเริ่มต้น 48, ช่วง 1–720) เรียงจากเก่าไปใหม่ สำหรับกราฟ
+ตอบ `area_id`, `hours`, `since`, `until` และ `items[]` ที่มี `computed_at`, `valid_for`, `score`, `tier`, `compound_flag`, `is_simulated`, `engine_version`,
+`stale_inputs` และ `missing_inputs` (input ที่ล่าช้า / ใช้ fallback **ตอนที่คำนวณจุดนั้น** ใช้แสดงป้ายรายจุดบนกราฟ)
+จุดในอดีตไม่มี `is_stale` เพราะความเก่าเป็นธรรมชาติของประวัติ
+
+```bash
+curl "http://localhost:8000/api/v1/risk/990101/history?hours=24"
+```
+
+### GET /api/v1/alerts/active
+
+การเตือนที่สถานะ `sent` เรียงจากส่งล่าสุด กรองตำบลได้ด้วย `?area_id=` (ไม่มีตำบลนั้น → รายการว่าง)
+กติกาการหมดอายุจะมาพร้อมนโยบายแจ้งเตือนใน Phase 6 ตอนนี้ยังไม่มีการเตือนจึงได้รายการว่าง
+
+แต่ละรายการ: `id`, `area_id`, `name_th`, `tier` (`medium` / `high`), `message_th`, `created_at`, `sent_at`, `risk_score_id`
+และจากคะแนนที่ทำให้เกิดการเตือน: `computed_at`, `is_simulated`, `is_stale`
+
 ### GET /api/v1/status
 
 ตอบ `200` เสมอเมื่อฐานข้อมูลใช้งานได้ ใช้ทำหน้าสถานะสาธารณะ (`/status`) และตรวจว่า worker ยังทำงานอยู่
@@ -35,8 +133,9 @@ curl http://localhost:8000/health
   - `configured`: เป็นชื่อที่ worker เขียนตาม `INGEST_ADAPTERS` และ `MOCK_SCENARIO` (ช่วงซ้อมฝนระเบิดคือ `mock_rain_bomb`)
     API มองไม่เห็นตัวเลือก `--scenario` ที่สั่ง worker โดยตรง
 - `areas`: ทุกตำบล พร้อม
-  - `latest_computed_at` และ `is_stale`: คะแนนล่าสุดคำนวณเมื่อไร และเก่ากว่าเกณฑ์หรือไม่ (บอกว่า worker ยังทำงาน **ไม่ได้**บอกว่าข้อมูลสด)
-  - `missing_inputs`: input ของคะแนนล่าสุดที่ขาด ล่าช้า หรือถูกปฏิเสธ (ใช้ fallback) ว่างแปลว่าใช้ข้อมูลจริงครบ **ใช้ค่านี้แสดงป้าย "ข้อมูลล่าช้า"**
+  - `latest_computed_at`: คะแนนล่าสุดคำนวณเมื่อไร (`null` ถ้ายังไม่เคย)
+  - `is_stale` และ `stale_inputs`: **กติกาเดียวกับ `/risk`** ใช้แสดงป้าย "ข้อมูลล่าช้า" (ยังไม่มีคะแนนก็นับว่าล่าช้า)
+  - `missing_inputs`: input ของคะแนนล่าสุดที่ใช้ fallback ไม่ว่าด้วยเหตุใด ใช้บอก "ข้อมูลไม่ครบ"
   - `is_simulated` ของคะแนนนั้น (`null` ถ้ายังไม่เคยคำนวณ)
 
 เวลาทั้งหมดเป็น UTC รูปแบบ ISO 8601
@@ -56,11 +155,42 @@ curl http://localhost:8000/api/v1/status
   ],
   "areas": [
     {"area_id": 990101, "name_th": "ตำบลสมมติหนึ่ง", "latest_computed_at": "2026-12-09T10:02:11Z",
-     "is_stale": false, "is_simulated": true, "missing_inputs": []}
+     "is_stale": false, "is_simulated": true, "stale_inputs": [], "missing_inputs": []}
   ]
 }
 ```
 
+## Typed client (`frontend/lib/api.ts`)
+
+OpenAPI ของ backend คือสัญญาเดียวระหว่าง backend กับ frontend ([ADR 005](adr/005-api-contract-and-client.md))
+
+```ts
+import { ApiError, createApiClient } from "@/lib/api";
+
+const api = createApiClient({ baseUrl: "http://localhost:8000" });
+const latest = await api.getLatestRisk({ next: { revalidate: 60 } });  // RiskLatestResponse
+try {
+  await api.getRisk(990101);
+} catch (error) {
+  if (error instanceof ApiError && error.status === 404) { /* ยังไม่มีคะแนน */ }
+}
+```
+
+- ทุก method ตอบ type ที่ generate จาก OpenAPI และชื่อพารามิเตอร์ path/query ก็ตรวจกับ type ที่ generate เวลาเป็น ISO string ไม่แปลง
+- error จาก API (รวมถึงคำตอบ 200 ที่ไม่ใช่ JSON เช่นหน้า login ของ Wi-Fi สาธารณะ) เป็น `ApiError` (`status`, `detail`, `url`)
+  ส่วนเครือข่ายล่มจะได้ error เดิมของ `fetch`
+- base URL ของแต่ละสภาพแวดล้อมจะกำหนดใน Phase 5
+
+**เมื่อเพิ่มหรือแก้ endpoint ต้อง generate ใหม่** ถ้าลืม test ของ backend จะ fail (ทั้งบนเครื่องและใน container ของ backend
+ซึ่ง mount `frontend/lib` แบบอ่านอย่างเดียวไว้ให้) และถ้าแก้ `openapi.json` แล้วไม่ `pnpm gen:api` test ของ frontend จะ fail:
+
+```bash
+cd backend && uv run python -m app.scripts.export_openapi ../frontend/lib/openapi.json
+cd ../frontend && pnpm gen:api       # lib/openapi.json → lib/api-schema.d.ts (ห้ามแก้ไฟล์นี้เอง)
+```
+
+แล้วเพิ่ม method ใน `lib/api.ts` และ test ใน `lib/api.test.ts`
+
 ## Endpoint ที่วางแผนไว้
 
-รายการ `/api/v1/...` อยู่ใน `CLAUDE.md` หัวข้อ 9 เมื่อสร้างจริงแล้วให้ย้ายมาไว้ในตารางด้านบน
+endpoint ที่เหลือใน `CLAUDE.md` หัวข้อ 9 (push, chat, reports, admin, ingest/sensor) จะสร้างในเฟสของมัน เมื่อสร้างแล้วให้ย้ายมาไว้ในตารางด้านบน

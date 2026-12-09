@@ -1,42 +1,19 @@
-from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
+from conftest import API_NOW
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, get_now
 from app.core.config import get_settings
 from app.main import app
 from app.models import Area, Observation
-from app.scripts.seed import DATA_DIR, load_cn_table, load_tambons, seed_areas
 from app.services.ingestion.base import AdapterError
 from app.services.ingestion.mock import MockAdapter
 from app.workers.cycle import run_cycle
 
-NOW = datetime(2026, 12, 9, 10, 7, tzinfo=UTC)
-
-
-@pytest.fixture
-def client(db_session: Session) -> Iterator[TestClient]:
-    app.dependency_overrides[get_db] = lambda: db_session
-    app.dependency_overrides[get_now] = lambda: NOW
-    try:
-        yield TestClient(app)
-    finally:
-        app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def seeded(db_session: Session) -> Session:
-    seed_areas(
-        db_session,
-        load_tambons(DATA_DIR / "pilot_tambon.geojson"),
-        load_cn_table(DATA_DIR / "cn_table.csv"),
-    )
-    db_session.commit()
-    return db_session
+NOW = API_NOW
 
 
 def _cycle(session: Session, at: datetime) -> None:
@@ -87,6 +64,7 @@ def test_fresh_data_is_reported_per_source_and_area(client: TestClient, seeded: 
         assert area["is_stale"] is False
         assert area["is_simulated"] is True
         assert area["missing_inputs"] == []
+        assert area["stale_inputs"] == []
 
 
 def test_old_data_is_reported_as_stale(client: TestClient, seeded: Session) -> None:
@@ -101,6 +79,7 @@ def test_an_area_never_scored_is_stale_with_no_time(client: TestClient, seeded: 
     assert [a["latest_computed_at"] for a in body["areas"]] == [None, None]
     assert all(a["is_stale"] is True and a["is_simulated"] is None for a in body["areas"])
     assert all(a["missing_inputs"] is None for a in body["areas"])
+    assert all(a["stale_inputs"] is None for a in body["areas"])
 
 
 def test_a_source_that_is_no_longer_configured_is_still_shown(
@@ -176,3 +155,23 @@ def test_staleness_is_judged_per_kind_of_data(client: TestClient, seeded: Sessio
     (mock,) = _status(client)["sources"]
     assert (mock["observed_is_stale"], mock["forecast_is_stale"]) == (True, False)
     assert mock["is_stale"] is True
+
+
+def test_status_and_risk_agree_on_staleness(client: TestClient, seeded: Session) -> None:
+    # One rule (app/services/risk_view.py): a fresh score from stale data is "ข้อมูลล่าช้า".
+    _cycle(seeded, NOW - timedelta(hours=3))
+
+    class MockDown(MockAdapter):
+        def fetch(self, area: Area, since: datetime) -> list[Observation]:
+            raise AdapterError("timeout")
+
+    at = NOW - timedelta(minutes=5)
+    run_cycle(seeded, [MockDown(clock=lambda: at)], now=at, stale_after=timedelta(minutes=60))
+    risk = _status_items(client.get("/api/v1/risk/latest").json()["items"])
+    status = _status_items(_status(client)["areas"])
+    assert risk == status
+    assert all(stale and len(stale_inputs) == 5 for stale, stale_inputs in status.values())
+
+
+def _status_items(items: list[dict[str, Any]]) -> dict[int, tuple[bool, list[str]]]:
+    return {i["area_id"]: (i["is_stale"], i["stale_inputs"]) for i in items}

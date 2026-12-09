@@ -1,0 +1,164 @@
+/**
+ * Typed client for the backend's public API (docs/API.md).
+ *
+ * Types come from lib/api-schema.d.ts, generated from the backend's OpenAPI document:
+ *   cd backend && uv run python -m app.scripts.export_openapi ../frontend/lib/openapi.json
+ *   cd frontend && pnpm gen:api
+ * Every method's return type, path parameters and query parameters are looked up in the
+ * generated `paths` by URL, so a path or parameter that changes or disappears in the
+ * backend breaks `pnpm typecheck` here.
+ *
+ * Risk numbers are only ever read from the API, never computed here (CLAUDE.md iron rule 1).
+ * Timestamps stay ISO 8601 strings in UTC, as the API sends them.
+ */
+
+import type { components, paths } from "./api-schema";
+
+type Schemas = components["schemas"];
+
+export type AreaCollection = Schemas["AreaCollection"];
+export type AreaFeature = Schemas["AreaFeature"];
+export type AreaDetail = Schemas["AreaDetail"];
+export type RiskLatestResponse = Schemas["RiskLatestResponse"];
+export type RiskSummary = Schemas["RiskSummary"];
+export type RiskDetail = Schemas["RiskDetail"];
+export type RiskComponents = Schemas["RiskComponents"];
+export type RiskHistory = Schemas["RiskHistory"];
+export type RiskHistoryItem = Schemas["RiskHistoryItem"];
+export type ActiveAlerts = Schemas["ActiveAlerts"];
+export type ActiveAlert = Schemas["ActiveAlert"];
+export type StatusResponse = Schemas["StatusResponse"];
+export type Tier = RiskSummary["tier"];
+
+/** The paths that have a GET operation. */
+type GetPath = {
+  [K in keyof paths]: paths[K] extends { get: object } ? K : never;
+}[keyof paths];
+
+type GetOperation<P extends GetPath> = paths[P]["get"];
+
+/** The JSON body of a GET path's 200 response, from the generated types. */
+type Ok<P extends GetPath> = GetOperation<P> extends {
+  responses: { 200: { content: { "application/json": infer Body } } };
+}
+  ? Body
+  : never;
+
+/** Path and query parameters of a GET path, from the generated types. */
+type Params<P extends GetPath> = {
+  path?: GetOperation<P>["parameters"]["path"];
+  query?: GetOperation<P>["parameters"]["query"];
+};
+
+type QueryValue = string | number | boolean | null | undefined;
+
+/** A request the API answered with an error status. Network failures are not wrapped. */
+export class ApiError extends Error {
+  readonly status: number;
+  /** The backend's `detail`, as text; null when the body had none (e.g. a proxy's HTML page). */
+  readonly detail: string | null;
+  readonly url: string;
+
+  constructor(status: number, statusText: string, detail: string | null, url: string) {
+    const reason = detail ?? statusText;
+    super(`GET ${url} failed: ${status}${reason ? ` ${reason}` : ""}`);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+    this.url = url;
+  }
+}
+
+export interface ApiClientOptions {
+  /** Where the backend is, e.g. "http://localhost:8000". A trailing slash is ignored. */
+  baseUrl: string;
+  /** fetch implementation; the global one by default. */
+  fetch?: typeof globalThis.fetch;
+  /** Options for every request (cache, Next's `next: { revalidate }`, headers, ...). */
+  init?: RequestInit;
+}
+
+async function errorDetail(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object" && "detail" in body) {
+      const { detail } = body as { detail: unknown };
+      if (detail === null || detail === undefined) return null;
+      return typeof detail === "string" ? detail : JSON.stringify(detail);
+    }
+  } catch {
+    // Not JSON: fall back to the status text.
+  }
+  return null;
+}
+
+export function createApiClient(options: ApiClientOptions) {
+  const base = options.baseUrl.replace(/\/+$/, "");
+  if (!base) throw new Error("createApiClient: baseUrl is required");
+  const doFetch = options.fetch ?? globalThis.fetch;
+
+  async function get<P extends GetPath>(
+    path: P,
+    params: Params<P> = {},
+    init?: RequestInit,
+  ): Promise<Ok<P>> {
+    const pathParams = (params.path ?? {}) as Record<string, string | number | undefined>;
+    const filled = String(path).replace(/\{(\w+)\}/g, (_, name: string) => {
+      const value = pathParams[name];
+      if (value === undefined) throw new Error(`missing path parameter ${name} for ${path}`);
+      return encodeURIComponent(String(value));
+    });
+    const query = new URLSearchParams();
+    const queryParams = (params.query ?? {}) as Record<string, QueryValue>;
+    for (const [key, value] of Object.entries(queryParams)) {
+      if (value !== undefined && value !== null) query.set(key, String(value));
+    }
+    // toString(), not .size: URLSearchParams.size is missing in Safari < 17.
+    const search = query.toString();
+    const url = `${base}${filled}${search ? `?${search}` : ""}`;
+
+    const headers = new Headers(options.init?.headers);
+    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+    headers.set("accept", "application/json");
+
+    const response = await doFetch(url, { ...options.init, ...init, method: "GET", headers });
+    if (!response.ok) {
+      throw new ApiError(response.status, response.statusText, await errorDetail(response), url);
+    }
+    try {
+      return (await response.json()) as Ok<P>;
+    } catch {
+      // e.g. a captive portal's login page served with 200
+      throw new ApiError(response.status, response.statusText, "response is not JSON", url);
+    }
+  }
+
+  return {
+    /** Every area as GeoJSON (boundaries for the map). */
+    listAreas: (init?: RequestInit) => get("/api/v1/areas", {}, init),
+
+    /** One area with its parameters. ApiError 404 if unknown. */
+    getArea: (areaId: number, init?: RequestInit) =>
+      get("/api/v1/areas/{area_id}", { path: { area_id: areaId } }, init),
+
+    /** The latest score of every scored area. */
+    getLatestRisk: (init?: RequestInit) => get("/api/v1/risk/latest", {}, init),
+
+    /** An area's latest score with its explanation. ApiError 404 if unknown or not scored yet. */
+    getRisk: (areaId: number, init?: RequestInit) =>
+      get("/api/v1/risk/{area_id}", { path: { area_id: areaId } }, init),
+
+    /** An area's scores over the last `hours` hours (1-720, default 48), oldest first. */
+    getRiskHistory: (areaId: number, query: { hours?: number } = {}, init?: RequestInit) =>
+      get("/api/v1/risk/{area_id}/history", { path: { area_id: areaId }, query }, init),
+
+    /** Alerts currently in force, newest first, optionally for one area. */
+    getActiveAlerts: (query: { areaId?: number } = {}, init?: RequestInit) =>
+      get("/api/v1/alerts/active", { query: { area_id: query.areaId } }, init),
+
+    /** Freshness of every data source and every area's score. */
+    getStatus: (init?: RequestInit) => get("/api/v1/status", {}, init),
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

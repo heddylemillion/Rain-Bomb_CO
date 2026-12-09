@@ -37,13 +37,16 @@ class AreaStatus(BaseModel):
     name_th: str
     latest_computed_at: datetime | None = Field(description="When its latest score was computed")
     is_stale: bool = Field(
-        description="Latest score older than STALE_THRESHOLD_MINUTES, or none: the worker is "
-        "not scoring this area. It says nothing about the data: see missing_inputs"
+        description="Show 'ข้อมูลล่าช้า' (same rule as /risk): no score, the latest score is "
+        "older than STALE_THRESHOLD_MINUTES, or some of its inputs were stale"
     )
     is_simulated: bool | None = Field(description="Latest score is simulated; null if none")
+    stale_inputs: list[str] | None = Field(
+        description="Inputs of the latest score whose data was too old; null if no score"
+    )
     missing_inputs: list[str] | None = Field(
         description="Inputs of the latest score that were missing, stale or rejected (scored "
-        "with a fallback); empty when all were live; null if no score"
+        "with a fallback): 'ข้อมูลไม่ครบ'; empty when all were live; null if no score"
     )
 
 

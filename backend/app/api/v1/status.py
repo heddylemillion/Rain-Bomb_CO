@@ -4,13 +4,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import Boolean, false, func, select
+from sqlalchemy import Boolean, func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_now
 from app.core.config import get_settings
 from app.models import Area, Observation, RiskScore
 from app.schemas.status import AreaStatus, SourceStatus, StatusResponse
+from app.services import risk_view
 from app.services.ingestion.registry import source_names
 
 router = APIRouter(prefix="/api/v1", tags=["status"])
@@ -24,8 +25,8 @@ def _is_stale(moment: datetime | None, now: datetime, threshold: timedelta) -> b
     return moment is None or now - moment > threshold
 
 
-@router.get("/status", response_model=StatusResponse)
-def status(
+@router.get("/status", response_model=StatusResponse, summary="Freshness of sources and scores")
+def get_status(
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> StatusResponse:
@@ -67,43 +68,29 @@ def status(
             )
         )
 
-    latest = (
-        select(RiskScore.area_id, func.max(RiskScore.computed_at).label("computed_at"))
-        .group_by(RiskScore.area_id)
-        .subquery()
-    )
     rows = db.execute(
-        select(
-            Area.id,
-            Area.name_th,
-            latest.c.computed_at,
-            RiskScore.is_simulated,
-            RiskScore.components,
-        )
-        .outerjoin(latest, latest.c.area_id == Area.id)
+        select(Area.id, Area.name_th, RiskScore)
         .outerjoin(
             RiskScore,
-            (RiskScore.area_id == Area.id) & (RiskScore.computed_at == latest.c.computed_at),
+            (RiskScore.area_id == Area.id) & RiskScore.id.in_(risk_view.latest_score_ids()),
         )
-        # If two scores share the latest time, a simulated one comes first (safer label).
-        .order_by(Area.id, RiskScore.is_simulated.is_(false()))
+        .order_by(Area.id)
     ).all()
-    areas: list[AreaStatus] = []
-    for area_id, name_th, computed_at, is_simulated, components in rows:
-        if areas and areas[-1].area_id == area_id:
-            continue
-        areas.append(
-            AreaStatus(
-                area_id=area_id,
-                name_th=name_th,
-                latest_computed_at=_utc(computed_at),
-                is_stale=_is_stale(computed_at, now, threshold),
-                is_simulated=is_simulated,
-                missing_inputs=(
-                    None if components is None else list(components.get("missing_inputs", []))
-                ),
-            )
+    areas = [
+        AreaStatus(
+            area_id=area_id,
+            name_th=name_th,
+            latest_computed_at=_utc(score.computed_at) if score is not None else None,
+            # Same rule as /risk (app/services/risk_view.py); no score at all is stale too.
+            is_stale=score is None or risk_view.is_stale(score, now, threshold),
+            is_simulated=score.is_simulated if score is not None else None,
+            stale_inputs=risk_view.stale_inputs(score.components) if score is not None else None,
+            missing_inputs=(
+                risk_view.missing_inputs(score.components) if score is not None else None
+            ),
         )
+        for area_id, name_th, score in rows
+    ]
     return StatusResponse(
         checked_at=now,
         stale_threshold_minutes=settings.stale_threshold_minutes,

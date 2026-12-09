@@ -30,8 +30,8 @@ logger = logging.getLogger(__name__)
 
 # How far back to ask a source on its first fetch for an area.
 FIRST_FETCH_LOOKBACK = timedelta(hours=48)
-# Extra history loaded for scoring beyond the longest window, so a source that stopped
-# recently is reported as "stale" rather than "no_data".
+# Extra history loaded for scoring beyond the longest window. (A source that stopped long
+# ago is still reported as "stale", from its last-ever readings: see _last_seen.)
 STALE_REPORT_MARGIN = timedelta(hours=24)
 
 _OBSERVATION_COLUMNS = (
@@ -109,6 +109,23 @@ def _ingest(
     return stored_total, failures
 
 
+def _last_seen(
+    session: Session, area: Area, source_order: Sequence[str]
+) -> dict[tuple[str, str, bool], datetime]:
+    """Newest observed_at ever stored per (source, variable, is_forecast) for the area."""
+    rows = session.execute(
+        select(
+            Observation.source,
+            Observation.variable,
+            Observation.is_forecast,
+            func.max(Observation.observed_at),
+        )
+        .where(Observation.area_id == area.id, Observation.source.in_(source_order))
+        .group_by(Observation.source, Observation.variable, Observation.is_forecast)
+    ).all()
+    return {(source, variable, forecast): newest for source, variable, forecast, newest in rows}
+
+
 def _score(
     session: Session,
     area: Area,
@@ -133,6 +150,7 @@ def _score(
         windows=windows,
         stale_after=stale_after,
         source_order=source_order,
+        last_seen=_last_seen(session, area, source_order),
     )
     result = compute(area, built.inputs, config=config)
     components: dict[str, Any] = {**result.components, "input_sources": built.provenance}

@@ -15,9 +15,12 @@ most `stale_after` old. Rain needs both a fresh observed series and a fresh fore
 latest issue of a forecast is used. When several sources provide a variable, the first fresh
 one in `source_order` wins; sources outside that order are ignored. Anything unavailable
 becomes None, so the engine falls back and lists it in missing_inputs (never silent).
+
+Status of an unavailable input: "stale" if its source has ever delivered that variable
+(however long ago: `last_seen`), "no_data" only if it never has.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -86,8 +89,10 @@ class _Selector:
         now: datetime,
         stale_after: timedelta,
         source_order: Sequence[str],
+        last_seen: Mapping[tuple[str, str, bool], datetime],
     ) -> None:
         self.now = now
+        self.last_seen = last_seen
         self.stale_after = stale_after
         self.source_order = tuple(source_order)
         wanted = set(self.source_order)
@@ -100,9 +105,15 @@ class _Selector:
     def _fresh(self, stamp: datetime) -> bool:
         return self.now - stamp <= self.stale_after
 
+    def _seen_before(self, source: str, variable: str, forecast: bool) -> _Series | None:
+        """A source with no rows loaded that did deliver this variable at some point."""
+        stamp = self.last_seen.get((source, variable, forecast))
+        if stamp is None or self._fresh(stamp):
+            return None
+        return _Series("stale", source, stamp.astimezone(UTC))
+
     def observed(self, variable: str) -> _Series:
         """All observed rows of the first source whose newest reading is fresh."""
-        status: Status = "no_data"
         stale: _Series | None = None
         for source in self.source_order:
             rows = [
@@ -111,13 +122,15 @@ class _Selector:
                 if r.source == source and r.variable == variable and not r.is_forecast
             ]
             if not rows:
+                if stale is None:
+                    stale = self._seen_before(source, variable, forecast=False)
                 continue
             newest = max(r.observed_at for r in rows)
             if self._fresh(newest):
                 return _Series("ok", source, newest, tuple(rows))
             if stale is None:
-                status, stale = "stale", _Series("stale", source, newest)
-        return stale if stale is not None else _Series(status)
+                stale = _Series("stale", source, newest)
+        return stale if stale is not None else _Series("no_data")
 
     def forecast(self, variable: str) -> _Series:
         """Rows of the latest issue of the first source whose latest issue is fresh."""
@@ -132,6 +145,8 @@ class _Selector:
                 and r.valid_for is not None
             ]
             if not rows:
+                if stale is None:
+                    stale = self._seen_before(source, variable, forecast=True)
                 continue
             issued = max(r.observed_at for r in rows)
             if self._fresh(issued):
@@ -159,11 +174,14 @@ def build_inputs(
     windows: InputWindows,
     stale_after: timedelta,
     source_order: Sequence[str],
+    last_seen: Mapping[tuple[str, str, bool], datetime] | None = None,
 ) -> BuiltInputs:
+    """`last_seen` maps (source, variable, is_forecast) to the newest observed_at (for a
+    forecast: issue time) ever stored, also for rows too old to be passed in."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must carry a time zone")
     now = now.astimezone(UTC)
-    pick = _Selector(observations, now, stale_after, source_order)
+    pick = _Selector(observations, now, stale_after, source_order, last_seen or {})
     used: list[ObservationRecord] = []
     provenance: dict[str, Any] = {}
 

@@ -45,7 +45,7 @@ docker compose down -v           # หยุดและลบข้อมูล
 | service | คืออะไร |
 |---|---|
 | `db` | PostgreSQL 16 พร้อม PostGIS และ pgvector (เหตุผลอยู่ใน [ADR 001](docs/adr/001-postgres-image-postgis-pgvector.md)) |
-| `backend` | FastAPI: `/health` และ `/api/v1/status` (ดู [docs/API.md](docs/API.md)) |
+| `backend` | FastAPI: `/health` และ API สาธารณะ `/api/v1/...` (areas, risk, alerts, status) ดู [docs/API.md](docs/API.md) และ `/docs` |
 | `worker` | ดึงข้อมูลและคำนวณคะแนนทุกตำบลทุก `INGEST_INTERVAL_MINUTES` นาที (ดูหัวข้อ "worker" ด้านล่าง) |
 | `frontend` | dev server ของ Next.js |
 
@@ -161,20 +161,28 @@ uv run pytest -q
 
 # Frontend
 cd frontend
-pnpm lint && pnpm typecheck
+pnpm lint && pnpm typecheck && pnpm test
 ```
 
 หรือรันใน container ที่เปิดอยู่ โดยไม่ต้องติดตั้งอะไรบนเครื่อง
 
 ```bash
 docker compose exec backend sh -c "ruff check . && mypy app && pytest -q"
-docker compose exec frontend sh -c "pnpm lint && pnpm typecheck"
+docker compose exec frontend sh -c "pnpm lint && pnpm typecheck && pnpm test"
+```
+
+เมื่อเพิ่มหรือแก้ endpoint ต้อง generate typed client ของ frontend ใหม่ ถ้าลืม test ของ backend จะ fail
+(container ของ backend mount `frontend/lib` แบบอ่านอย่างเดียวไว้ให้ test นี้) ยังไม่มี CI จึงต้องรัน test ก่อน commit
+
+```bash
+cd backend && uv run python -m app.scripts.export_openapi ../frontend/lib/openapi.json
+cd ../frontend && pnpm gen:api
 ```
 
 test ของ backend ต้องมี db ของ compose รันอยู่ (`docker compose up -d db`) เพราะทดสอบกับ PostgreSQL จริง
 test ใช้ฐานข้อมูลแยกชื่อ `<POSTGRES_DB>_test` และ `<POSTGRES_DB>_migration_test` ซึ่งถูกสร้างใหม่ทุกครั้งที่รัน ข้อมูลในฐานข้อมูลหลักจะไม่ถูกแตะ
 
-test ฝั่ง frontend (Vitest, Playwright) จะเพิ่มใน Phase 5 จึงยังไม่มี `pnpm test`
+test ฝั่ง frontend ใช้ Vitest (`pnpm test`) ไม่ต้องมี backend รันอยู่ ส่วน Playwright จะเพิ่มเมื่อมีหน้าเว็บจริง
 
 ## ตัวแปรใน `.env`
 
@@ -210,6 +218,7 @@ test ฝั่ง frontend (Vitest, Playwright) จะเพิ่มใน Phas
 │   └── tests/
 ├── frontend/
 │   ├── app/               # หน้าเว็บ (App Router)
+│   ├── lib/               # api.ts (typed client), api-schema.d.ts + openapi.json (generate)
 │   └── messages/th.json   # ข้อความ UI ภาษาไทยทั้งหมด
 ├── ml/                    # เฟส ML (ยังว่าง)
 └── sensors/               # เฟสเซนเซอร์ (ยังว่าง)

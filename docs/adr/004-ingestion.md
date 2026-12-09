@@ -45,8 +45,8 @@ Phase 3 ต้องดึงข้อมูลฝน น้ำทะเล แ�
 - ช่วงเวลาของ input อยู่ใน `risk_weights.yaml` จึงเปลี่ยน `engine_version` เป็น `rules-1.1.0`
 - เพิ่มเซนเซอร์ได้โดยไม่แก้ Risk Engine: เขียน adapter, เพิ่มใน registry และใส่ชื่อใน `INGEST_ADAPTERS`
   ถ้าจะให้ทุกอุปกรณ์ `sensor:<device_id>` นับรวมโดยไม่ต้องระบุทีละตัว ต้องเพิ่มการจับคู่แบบ prefix (`sensor:*`) ทั้งใน validation และลำดับแหล่งของ scorer
-- `/api/v1/status` แยก "worker ยังคำนวณอยู่" (`areas[].is_stale` ดูจากเวลาคำนวณ) ออกจาก "ข้อมูลยังสด" (`areas[].missing_inputs` และ
-  `sources[].observed_is_stale` / `forecast_is_stale`) หน้าแสดงผลต้องใช้อย่างหลังสำหรับป้าย "ข้อมูลล่าช้า"
+- ป้าย "ข้อมูลล่าช้า" ใช้ `is_stale` ซึ่งรวมทั้งคะแนนเก่าและ input ที่ล่าช้า (แก้ใน Phase 4 ดู ADR 005 ข้อ 5)
+  ส่วน `missing_inputs` บอก "ข้อมูลไม่ครบ" และ `sources[].observed_is_stale` / `forecast_is_stale` บอกความสดรายแหล่ง
 - endpoint สถานะ GROUP BY ทั้งตาราง `observation` ทุกครั้ง พอรับได้สำหรับ MVP แต่ต้องทำ index หรือตารางสรุปพร้อมนโยบายลบข้อมูลใน Phase 9
 - ถ้าแหล่งจริงเผยแพร่ข้อมูลช้า ชั่วโมงระหว่างค่าวัดล่าสุดกับ `now` จะไม่อยู่ในทั้งหน้าต่างข้อมูลวัดและพยากรณ์ (เห็นได้จากจำนวนชั่วโมงใน `input_sources`)
   ควรทบทวนเมื่อรู้ความล่าช้าจริงของแต่ละแหล่ง

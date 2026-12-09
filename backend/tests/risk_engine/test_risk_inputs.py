@@ -247,3 +247,46 @@ def test_naive_now_is_refused() -> None:
             stale_after=STALE,
             source_order=("mock",),
         )
+
+
+# --- a source that delivered before stays "stale", however long ago ------------------------
+
+
+def _with_last_seen(rows: list[ObsStub], last_seen: dict[tuple[str, str, bool], datetime]):  # type: ignore[no-untyped-def]
+    return build_inputs(
+        rows,
+        now=NOW,
+        windows=CONFIG.inputs,
+        stale_after=STALE,
+        source_order=("mock",),
+        last_seen=last_seen,
+    )
+
+
+def test_a_long_dead_source_is_stale_not_no_data() -> None:
+    # Its rows are older than anything the worker loads, but it did deliver once.
+    long_ago = NOW - timedelta(days=5)
+    result = _with_last_seen(
+        [],
+        {
+            ("mock", "rain_mm", False): long_ago,
+            ("mock", "rain_mm", True): long_ago,
+            ("mock", "tide_m", True): long_ago,
+            ("mock", "canal_level_m", False): long_ago,
+        },
+    )
+    statuses = {name: p["status"] for name, p in result.provenance.items()}
+    assert statuses == dict.fromkeys(statuses, "stale")
+    assert result.provenance["canal_level_m"]["observed_at"] == long_ago.isoformat()
+    assert result.provenance["tide_max_next6h_m"]["issued_at"] == long_ago.isoformat()
+    assert result.inputs.model_dump() == dict.fromkeys(result.inputs.model_dump())
+
+
+def test_last_seen_does_not_override_fresh_rows_or_invent_data() -> None:
+    f = ObsFactory(NOW)
+    rows = [f.observed("canal_level_m", 0.9, LAG)]
+    result = _with_last_seen(rows, {("mock", "canal_level_m", False): NOW - timedelta(days=5)})
+    assert result.inputs.canal_level_m == pytest.approx(0.9)
+    assert result.provenance["canal_level_m"]["status"] == "ok"
+    never = _with_last_seen([], {("other", "canal_level_m", False): NOW - timedelta(days=5)})
+    assert never.provenance["canal_level_m"]["status"] == "no_data"  # not a source in use
