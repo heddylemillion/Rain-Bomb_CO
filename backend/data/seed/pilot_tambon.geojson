@@ -1,0 +1,67 @@
+{
+  "type": "FeatureCollection",
+  "name": "pilot_tambon",
+  "note": "ASSUMPTION: fictional sample data for development only. Both areas lie in open water in the Gulf of Thailand and every attribute is made up. Replace this file with the real pilot tambons before any real use.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": 990101,
+        "name_th": "ตำบลสมมติหนึ่ง",
+        "district_th": "อำเภอสมมติ",
+        "province_th": "จังหวัดสมมติ",
+        "land_use": "residential",
+        "soil_group": "C",
+        "elevation_pctile": 0.15,
+        "drain_capacity_mm_hr": 40.0,
+        "bank_height_m": 1.8,
+        "exposure": 0.8,
+        "tide_station_id": null,
+        "canal_station_id": null,
+        "is_simulated": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [100.6, 13.2],
+            [100.63, 13.2],
+            [100.63, 13.23],
+            [100.6, 13.23],
+            [100.6, 13.2]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": 990102,
+        "name_th": "ตำบลสมมติสอง",
+        "district_th": "อำเภอสมมติ",
+        "province_th": "จังหวัดสมมติ",
+        "land_use": "row_crops",
+        "soil_group": "B",
+        "elevation_pctile": 0.45,
+        "drain_capacity_mm_hr": 25.0,
+        "bank_height_m": 2.5,
+        "exposure": 0.4,
+        "tide_station_id": null,
+        "canal_station_id": null,
+        "is_simulated": true
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [100.63, 13.2],
+            [100.66, 13.2],
+            [100.66, 13.23],
+            [100.63, 13.23],
+            [100.63, 13.2]
+          ]
+        ]
+      }
+    }
+  ]
+}

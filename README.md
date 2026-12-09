@@ -6,7 +6,7 @@ Web-App (PWA) แจ้งเตือนความเสี่ยงน้ำ
 - แผนงานทีละเฟส: [`docs/BUILD_PLAN.md`](docs/BUILD_PLAN.md)
 - สรุป endpoint: [`docs/API.md`](docs/API.md)
 
-สถานะตอนนี้คือ Phase 0: โครงของระบบรันได้ครบ 4 service แต่ยังไม่มีฟีเจอร์
+สถานะตอนนี้คือ Phase 1: โครงของระบบรันได้ครบ 4 service และมี schema ฐานข้อมูลพร้อมข้อมูลตำบลสมมติ 2 แห่ง ยังไม่มีฟีเจอร์ให้ผู้ใช้
 
 ## เริ่มใช้
 
@@ -16,6 +16,9 @@ Web-App (PWA) แจ้งเตือนความเสี่ยงน้ำ
 cp .env.example .env     # ทำครั้งแรกครั้งเดียว
 docker compose up -d     # db + backend + worker + frontend
 docker compose ps        # รอจน db, backend, frontend ขึ้นว่า healthy
+
+docker compose exec backend alembic upgrade head          # สร้างตารางในฐานข้อมูล
+docker compose exec backend python -m app.scripts.seed    # โหลดตำบลตัวอย่าง
 ```
 
 ครั้งแรกใช้เวลาหลายนาทีเพราะต้อง build image
@@ -81,14 +84,37 @@ docker compose start db
 
 ดูว่าโปรแกรมไหนใช้พอร์ตอยู่ด้วย `sudo lsof -nP -iTCP:5432 -sTCP:LISTEN` (ต้องใช้ `sudo` จึงจะเห็นโปรแกรมของผู้ใช้อื่น เช่น PostgreSQL ที่ติดตั้งลงเครื่อง)
 
+## ฐานข้อมูล
+
+schema ถูกสร้างและแก้ไขด้วย migration ของ Alembic ใน `backend/alembic/versions/` เท่านั้น
+migration ไม่รันเองตอน container เริ่ม ต้องสั่งเองหลัง `git pull` ที่มี migration ใหม่
+
+```bash
+docker compose exec backend alembic upgrade head    # ไล่ migration จนถึงล่าสุด
+docker compose exec backend alembic current         # ดูว่าฐานข้อมูลอยู่ที่ revision ไหน
+docker compose exec backend alembic check           # ตรวจว่า models กับฐานข้อมูลตรงกัน
+```
+
+เมื่อแก้ model ใน `backend/app/models/` ให้สร้าง migration คู่กันเสมอ แล้วอ่านและแก้ไฟล์ที่ได้ก่อนใช้
+
+```bash
+docker compose exec backend alembic revision --autogenerate -m "describe the change"
+```
+
+ข้อมูลตั้งต้นของตำบลอยู่ใน `backend/data/seed/` และโหลดด้วย `python -m app.scripts.seed` รันซ้ำได้โดยไม่เกิดแถวซ้ำ
+ไฟล์ที่มีอยู่ตอนนี้เป็น**ตำบลสมมติ** ทั้งหมดและติดป้าย `is_simulated` รูปแบบไฟล์อยู่ใน [`backend/data/seed/README.md`](backend/data/seed/README.md)
+
 ## รันโดยไม่ใช้ Docker
 
 ต้องมี [uv](https://docs.astral.sh/uv/), Node.js 24 และ pnpm (`corepack enable pnpm`)
+backend ที่รันบนเครื่องจะต่อฐานข้อมูลที่ `POSTGRES_HOST`:`POSTGRES_PORT` ใน `.env` (ค่าเริ่มต้นคือ db ของ compose ที่ `localhost:5432`)
 
 ```bash
 # Backend
 cd backend
 uv sync
+uv run alembic upgrade head                 # สร้างตาราง
+uv run python -m app.scripts.seed           # โหลดตำบลตัวอย่าง
 uv run uvicorn app.main:app --reload        # http://localhost:8000/health
 uv run python -m app.workers.scheduler      # worker (หยุดด้วย Ctrl+C)
 
@@ -122,6 +148,9 @@ docker compose exec backend sh -c "ruff check . && mypy app && pytest -q"
 docker compose exec frontend sh -c "pnpm lint && pnpm typecheck"
 ```
 
+test ของ backend ต้องมี db ของ compose รันอยู่ (`docker compose up -d db`) เพราะทดสอบกับ PostgreSQL จริง
+test ใช้ฐานข้อมูลแยกชื่อ `<POSTGRES_DB>_test` และ `<POSTGRES_DB>_migration_test` ซึ่งถูกสร้างใหม่ทุกครั้งที่รัน ข้อมูลในฐานข้อมูลหลักจะไม่ถูกแตะ
+
 test ฝั่ง frontend (Vitest, Playwright) จะเพิ่มใน Phase 5 จึงยังไม่มี `pnpm test`
 
 ## ตัวแปรใน `.env`
@@ -129,8 +158,9 @@ test ฝั่ง frontend (Vitest, Playwright) จะเพิ่มใน Phas
 มีไฟล์ `.env` ไฟล์เดียวที่ root ใช้ร่วมกันทุก service รายการทั้งหมดอยู่ใน [`.env.example`](.env.example)
 ห้าม commit `.env` และเมื่อเพิ่มตัวแปรใหม่ต้องเพิ่มใน `.env.example` ด้วย
 
-`POSTGRES_USER`, `POSTGRES_PASSWORD` และ `POSTGRES_DB` ถูกใช้เฉพาะตอนสร้างฐานข้อมูลครั้งแรก
-แก้ค่าทีหลังจะไม่มีผลกับฐานข้อมูลที่สร้างไปแล้ว
+`POSTGRES_USER`, `POSTGRES_PASSWORD` และ `POSTGRES_DB` ถูก service `db` ใช้ตอนสร้างฐานข้อมูลครั้งแรกเท่านั้น
+ส่วน backend และ worker อ่านค่าเดียวกันทุกครั้งที่เริ่ม เพื่อใช้ต่อฐานข้อมูล
+ถ้าแก้ค่าใน `.env` หลังสร้างฐานข้อมูลไปแล้ว ฐานข้อมูลจะยังใช้ค่าเดิม และ backend จะต่อไม่ได้
 
 ## โครงสร้าง
 
@@ -140,12 +170,16 @@ test ฝั่ง frontend (Vitest, Playwright) จะเพิ่มใน Phas
 ├── docs/                  # BUILD_PLAN, API, adr/
 ├── backend/
 │   ├── pyproject.toml     # dependency + config ของ ruff, mypy, pytest
+│   ├── alembic/           # migration ของฐานข้อมูล (versions/)
 │   ├── app/
 │   │   ├── main.py        # FastAPI app
 │   │   ├── api/           # route
 │   │   ├── schemas/       # Pydantic schema
-│   │   ├── core/          # config, logging
+│   │   ├── core/          # config, db, logging
+│   │   ├── models/        # SQLAlchemy models (ตารางทั้งหมด)
+│   │   ├── scripts/       # seed
 │   │   └── workers/       # scheduler
+│   ├── data/seed/         # ข้อมูลตั้งต้นของตำบล (ตอนนี้เป็นข้อมูลสมมติ)
 │   └── tests/
 ├── frontend/
 │   ├── app/               # หน้าเว็บ (App Router)
@@ -162,9 +196,12 @@ test ฝั่ง frontend (Vitest, Playwright) จะเพิ่มใน Phas
 |---|---|
 | `required variable POSTGRES_USER is missing a value: Copy .env.example to .env first` | ยังไม่มี `.env` ให้ `cp .env.example .env` |
 | `Cannot connect to the Docker daemon` | Docker ยังไม่ได้รัน ถ้าใช้ colima ให้ `colima start` |
+| pytest ขึ้น `Cannot reach PostgreSQL ... Start the database first` | test ต้องใช้ฐานข้อมูลจริง ให้ `docker compose up -d db` |
+| backend ขึ้น error ว่าไม่มีตาราง (`relation ... does not exist`) | ยังไม่ได้รัน migration ให้ `docker compose exec backend alembic upgrade head` |
 | `/health` ตอบ 404 หรือต่อฐานข้อมูลได้แต่ไม่ใช่ของโปรเจกต์ | มีโปรแกรมอื่นใช้พอร์ตนั้นอยู่ ดูหัวข้อ [เมื่อพอร์ตชน](#เมื่อพอร์ตชน) |
 | ฐานข้อมูลไม่มี extension `postgis` หรือ `vector` | สร้างเองได้โดยไม่เสียข้อมูล: `docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS vector;"'` |
-| แก้ `POSTGRES_USER`, `POSTGRES_PASSWORD` หรือ `POSTGRES_DB` แล้วไม่มีผล | ค่าเหล่านี้ใช้ตอนสร้างฐานข้อมูลครั้งแรกเท่านั้น ถ้ายอมเสียข้อมูลได้ให้ `docker compose down -v` แล้ว `docker compose up -d` |
+| แก้ `POSTGRES_USER`, `POSTGRES_PASSWORD` หรือ `POSTGRES_DB` แล้ว backend ต่อฐานข้อมูลไม่ได้ | ฐานข้อมูลที่สร้างไปแล้วยังใช้ค่าเดิม ให้คืนค่าใน `.env` หรือถ้ายอมเสียข้อมูลได้ให้ `docker compose down -v` แล้ว `docker compose up -d` จากนั้นรัน migration และ seed ใหม่ |
+| seed ขึ้น `run alembic upgrade head first` | ยังไม่ได้สร้างตาราง ให้ `docker compose exec backend alembic upgrade head` |
 | แก้ Dockerfile แล้วไม่เห็นผล | `docker compose up -d --build` |
 | build ล้มด้วย `failed to resolve source metadata ... i/o timeout` | Docker ติดต่อ Docker Hub ไม่ทัน (เน็ตช้าหรือหลุดชั่วคราว) ให้ลองใหม่ ถ้า build image ไว้แล้ว `docker compose up -d` ที่ไม่ใส่ `--build` ใช้ได้โดยไม่ต้องต่อเน็ต |
 | แก้โค้ด frontend แล้วหน้าเว็บใน Docker ไม่เปลี่ยน | ตรวจว่า `FRONTEND_WATCH_POLL_MS` ใน `.env` ไม่ใช่ `0` แล้ว `docker compose up -d` |
@@ -180,5 +217,8 @@ colima start --cpu 4 --memory 4 --disk 40    # ครั้งแรก คร�
 Homebrew จะแจ้งให้เพิ่ม `cliPluginsExtraDirs` ใน `~/.docker/config.json` เพื่อให้คำสั่ง `docker compose` ใช้ได้
 
 - หลังรีบูตเครื่องต้อง `colima start` ก่อนใช้ `docker`
+- ถ้าคำสั่ง `docker` ค้างไม่ตอบ แสดงว่า VM ของ colima ดับ ให้ `colima stop --force` แล้ว `colima start`
+  ถ้า `colima stop --force` ค้างด้วย ให้ใช้ `LIMA_HOME=~/.colima/_lima limactl stop --force colima` แทน
+  ข้อมูลใน volume ไม่หาย จากนั้น `docker compose up -d` อีกครั้ง
 - ถอนออกทั้งหมด: `colima delete --data` (ลบ image และข้อมูลใน volume ด้วย) แล้ว `brew uninstall colima lima docker docker-compose docker-buildx`
   และลบ `~/.docker/config.json` ถ้าไฟล์นั้นมีแค่ `cliPluginsExtraDirs`

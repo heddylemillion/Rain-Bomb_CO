@@ -56,6 +56,10 @@ services:
       - path: .env
         required: false
     environment:
+      # Inside the compose network the database is db:5432, whatever .env publishes
+      # on the host.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
       # File events do not reliably cross the bind mount on macOS, so the reloader polls.
       WATCHFILES_FORCE_POLLING: "true"
     ports:
@@ -80,6 +84,9 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
     volumes:
       - ./backend:/app
     depends_on:

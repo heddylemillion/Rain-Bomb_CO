@@ -4,8 +4,13 @@ version = "0.1.0"
 description = "Rain Burst Early Warning: API and worker"
 requires-python = ">=3.11"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.165.2",
+    "geoalchemy2>=0.21.0",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.56.0",
 ]
 
@@ -22,6 +27,11 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+# The migrations live in ./alembic, which would otherwise make the installed
+# alembic package look like first-party code.
+known-third-party = ["alembic"]
 
 [tool.mypy]
 python_version = "3.11"

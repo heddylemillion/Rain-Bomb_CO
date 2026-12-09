@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import make_url
 
 from app.core.config import Settings
 
@@ -19,7 +20,7 @@ def test_log_level_defaults_to_info_when_nothing_sets_it() -> None:
 
 def test_settings_read_the_shared_env_file_and_ignore_other_services_keys(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
-    env_file.write_text("POSTGRES_USER=rainburst\nPOSTGRES_PORT=5432\nLOG_LEVEL=DEBUG\n")
+    env_file.write_text("FRONTEND_PORT=3000\nBACKEND_PORT=8000\nLOG_LEVEL=DEBUG\n")
 
     assert Settings(_env_file=env_file).log_level == "DEBUG"
 
@@ -46,3 +47,52 @@ def test_unknown_log_level_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_settings_load_the_env_file_at_the_repo_root() -> None:
     assert Path(Settings.model_config["env_file"]) == REPO_ROOT / ".env"
+
+
+def test_database_url_is_built_from_the_postgres_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_USER", "u")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "p")
+    monkeypatch.setenv("POSTGRES_DB", "d")
+    monkeypatch.setenv("POSTGRES_HOST", "h")
+    monkeypatch.setenv("POSTGRES_PORT", "6000")
+
+    url = Settings(_env_file=None).database_url
+
+    assert url.render_as_string(hide_password=False) == "postgresql+psycopg://u:p@h:6000/d"
+
+
+def test_database_host_defaults_to_localhost_for_runs_on_the_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("POSTGRES_HOST", raising=False)
+    monkeypatch.delenv("POSTGRES_PORT", raising=False)
+
+    url = Settings(_env_file=None).database_url
+
+    assert (url.host, url.port) == ("localhost", 5432)
+
+
+def test_password_with_special_characters_survives_in_the_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "p@ss/w:rd")
+
+    url = Settings(_env_file=None).database_url
+
+    assert make_url(url.render_as_string(hide_password=False)).password == "p@ss/w:rd"
+
+
+def test_the_database_password_is_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "top-secret-value")
+
+    settings = Settings(_env_file=None)
+
+    assert "top-secret-value" not in repr(settings)
+    assert "top-secret-value" not in str(settings.database_url)
+
+
+def test_settings_without_a_database_password_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
