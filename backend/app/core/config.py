@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -36,10 +36,27 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
+    # Worker: fetch from every adapter and score every area this often.
+    ingest_interval_minutes: int = Field(default=15, gt=0)
+    # A source whose newest reading (or forecast issue) is older than this is stale: its
+    # input is left out of the score (and shown as "ข้อมูลล่าช้า" in the UI). Hourly data is
+    # stamped at the end of its hour, so this must exceed 60 minutes plus the ingest interval
+    # plus the source's publication delay.
+    stale_threshold_minutes: int = Field(default=90, gt=0)
+    # Comma-separated adapter names, in order of preference (see services/ingestion/registry.py).
+    ingest_adapters: str = "mock"
+    # Scenario of the mock adapter: normal or rain_bomb. The worker's --scenario overrides it.
+    mock_scenario: Literal["normal", "rain_bomb"] = "normal"
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _accept_any_letter_case(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
+
+    @property
+    def ingest_adapter_names(self) -> tuple[str, ...]:
+        """INGEST_ADAPTERS split into names, blanks dropped."""
+        return tuple(name.strip() for name in self.ingest_adapters.split(",") if name.strip())
 
     @property
     def database_url(self) -> URL:

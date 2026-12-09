@@ -7,6 +7,7 @@ sys.path, so the test modules here import this file by its bare name.
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.services.risk_engine.config import RiskConfig, load_config, parse_config
@@ -64,3 +65,68 @@ def make_inputs(**values: float | None) -> RiskInputs:
     }
     defaults.update(values)
     return RiskInputs(**defaults)
+
+
+@dataclass(frozen=True)
+class ObsStub:
+    """Plain stand-in for an ORM Observation row."""
+
+    id: int
+    source: str
+    variable: str
+    value: float
+    observed_at: datetime
+    is_forecast: bool = False
+    valid_for: datetime | None = None
+    is_simulated: bool = True
+
+
+class ObsFactory:
+    """Builds ObsStub rows with increasing ids, relative to a fixed `now`."""
+
+    def __init__(self, now: datetime) -> None:
+        self.now = now
+        self._next_id = 1
+
+    def _id(self) -> int:
+        self._next_id += 1
+        return self._next_id - 1
+
+    def observed(
+        self,
+        variable: str,
+        value: float,
+        hours_ago: float,
+        *,
+        source: str = "mock",
+        simulated: bool = True,
+    ) -> ObsStub:
+        return ObsStub(
+            id=self._id(),
+            source=source,
+            variable=variable,
+            value=value,
+            observed_at=self.now - timedelta(hours=hours_ago),
+            is_simulated=simulated,
+        )
+
+    def forecast(
+        self,
+        variable: str,
+        value: float,
+        hours_ahead: float,
+        *,
+        issued_hours_ago: float = 0.1,
+        source: str = "mock",
+        simulated: bool = True,
+    ) -> ObsStub:
+        return ObsStub(
+            id=self._id(),
+            source=source,
+            variable=variable,
+            value=value,
+            observed_at=self.now - timedelta(hours=issued_hours_ago),
+            is_forecast=True,
+            valid_for=self.now + timedelta(hours=hours_ahead),
+            is_simulated=simulated,
+        )

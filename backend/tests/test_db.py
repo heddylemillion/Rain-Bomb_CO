@@ -54,3 +54,10 @@ def test_guard_refuses_an_engine_that_points_at_a_non_test_database(
             require_test_engine()
     finally:
         reset_database_caches()
+
+
+@pytest.mark.usefixtures("test_engine")
+def test_sessions_use_utc_whatever_the_server_default() -> None:
+    # Timestamps then come back in UTC: no daylight-saving ambiguity when comparing them.
+    with get_sessionmaker()() as session:
+        assert session.scalar(text("SHOW TimeZone")) == "UTC"

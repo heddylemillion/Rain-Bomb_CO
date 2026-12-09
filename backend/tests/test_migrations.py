@@ -122,3 +122,46 @@ def test_models_and_migrations_describe_exactly_the_same_schema(
     assert from_models["columns"] == from_migrations["columns"]
     assert from_models["constraints"] == from_migrations["constraints"]
     assert from_models["indexes"] == from_migrations["indexes"]
+
+
+def test_0002_keeps_one_row_per_reading_when_duplicates_already_exist(
+    migration_database: Engine,
+) -> None:
+    # A worker that ran before 0002 may have stored the same reading twice.
+    upgrade(migration_database, "0001")
+    with migration_database.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO area (id, name_th, district_th, province_th, geom, cn, soil_group,"
+                " elevation_pctile, drain_capacity_mm_hr, bank_height_m, exposure, is_simulated)"
+                " VALUES (1, 'x', 'x', 'x', ST_GeomFromText("
+                "'MULTIPOLYGON(((100 13,100.1 13,100.1 13.1,100 13)))', 4326),"
+                " 80, 'C', 0.5, 40, 2, 0.5, true)"
+            )
+        )
+        insert = text(
+            "INSERT INTO observation (area_id, source, variable, value, observed_at,"
+            " is_forecast, valid_for, is_simulated)"
+            " VALUES (1, 'mock', :variable, :value, '2026-12-09T10:00Z', :forecast, :valid,"
+            " true)"
+        )
+        for value in (1.0, 2.0):  # the same observed reading twice
+            connection.execute(
+                insert, {"variable": "rain_mm", "value": value, "forecast": False, "valid": None}
+            )
+        for value in (3.0, 4.0):  # the same forecast value twice
+            connection.execute(
+                insert,
+                {
+                    "variable": "tide_m",
+                    "value": value,
+                    "forecast": True,
+                    "valid": "2026-12-09T12:00Z",
+                },
+            )
+    upgrade(migration_database)
+    with migration_database.connect() as connection:
+        values = connection.execute(
+            text("SELECT variable, value FROM observation ORDER BY variable")
+        ).all()
+    assert [tuple(v) for v in values] == [("rain_mm", 1.0), ("tide_m", 3.0)]  # oldest kept

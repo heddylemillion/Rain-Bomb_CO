@@ -1,0 +1,56 @@
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class SourceStatus(BaseModel):
+    """Freshness of one data source."""
+
+    source: str = Field(description="Adapter name, as in observation.source")
+    configured: bool = Field(
+        description="Written by an adapter in INGEST_ADAPTERS under MOCK_SCENARIO "
+        "(the mock writes mock_<scenario> during a drill)"
+    )
+    latest_observed_at: datetime | None = Field(description="Newest observed value")
+    latest_forecast_issued_at: datetime | None = Field(description="Newest forecast issue")
+    observed_is_stale: bool | None = Field(
+        description="Newest observed value older than STALE_THRESHOLD_MINUTES; null if the "
+        "source has never provided observed values"
+    )
+    forecast_is_stale: bool | None = Field(
+        description="Newest forecast issue older than STALE_THRESHOLD_MINUTES; null if the "
+        "source has never provided forecasts"
+    )
+    is_stale: bool = Field(
+        description="No data at all, or any kind of data it provides (observed or forecast) "
+        "is stale"
+    )
+    is_simulated: bool | None = Field(
+        description="The source has stored simulated data; null when it has no data"
+    )
+
+
+class AreaStatus(BaseModel):
+    """Freshness of one area's risk score."""
+
+    area_id: int
+    name_th: str
+    latest_computed_at: datetime | None = Field(description="When its latest score was computed")
+    is_stale: bool = Field(
+        description="Latest score older than STALE_THRESHOLD_MINUTES, or none: the worker is "
+        "not scoring this area. It says nothing about the data: see missing_inputs"
+    )
+    is_simulated: bool | None = Field(description="Latest score is simulated; null if none")
+    missing_inputs: list[str] | None = Field(
+        description="Inputs of the latest score that were missing, stale or rejected (scored "
+        "with a fallback); empty when all were live; null if no score"
+    )
+
+
+class StatusResponse(BaseModel):
+    """System status: how fresh each data source and each area's score is."""
+
+    checked_at: datetime
+    stale_threshold_minutes: int
+    sources: list[SourceStatus]
+    areas: list[AreaStatus]

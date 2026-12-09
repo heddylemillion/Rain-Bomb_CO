@@ -20,7 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 # YAML, then update this pin, the golden scores in test_risk_scorer.py and
 # docs/RISK_METHOD.md.
 PINNED: dict[str, Any] = {
-    "engine_version": "rules-1.0.1",
+    "engine_version": "rules-1.1.0",
     "weights": {"runoff": 0.30, "drainage": 0.25, "tide": 0.20, "canal": 0.15, "lowland": 0.10},
     "scs_cn": {"initial_abstraction_ratio": 0.2},
     "normalization": {"runoff_norm_mm": 150.0, "tide_max_ref_m": 2.0},
@@ -30,6 +30,13 @@ PINNED: dict[str, Any] = {
     "max_score": 100,
     "fallbacks": {"runoff": 0.5, "drainage": 0.5, "tide": 0.5, "canal": 0.5},
     "screening": {"min_level_ratio": -1.0},
+    "inputs": {
+        "rain_past_hours": 18,
+        "rain_forecast_hours": 6,
+        "intensity_past_hours": 1,
+        "intensity_forecast_hours": 3,
+        "tide_forecast_hours": 6,
+    },
 }
 
 
@@ -116,6 +123,8 @@ def test_a_well_formed_dict_is_accepted() -> None:
         ("tiers.high_min", 101, "tiers"),  # above max_score
         ("max_score", 120, "max_score"),
         ("screening.min_level_ratio", 0.5, "screening.min_level_ratio"),
+        ("inputs.rain_past_hours", 0, "inputs.rain_past_hours"),
+        ("inputs.tide_forecast_hours", 6.5, "inputs.tide_forecast_hours"),
         ("engine_version", "1.0.0", "engine_version"),
         ("engine_version", None, "engine_version"),
     ],

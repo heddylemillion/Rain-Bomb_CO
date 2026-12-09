@@ -47,7 +47,7 @@ def test_compute_returns_score_tier_components_compound_flag_engine_version() ->
     assert result.tier in ("low", "medium", "high")
     assert isinstance(result.components, dict)
     assert isinstance(result.compound_flag, bool)
-    assert result.engine_version == CONFIG.engine_version == "rules-1.0.1"
+    assert result.engine_version == CONFIG.engine_version == "rules-1.1.0"
 
 
 def test_compute_uses_the_shipped_config_by_default() -> None:
@@ -311,7 +311,7 @@ def test_components_explain_the_score() -> None:
     }
     assert components["derived"]["drainage_ratio"] == pytest.approx(2.0)
     assert components["derived"]["runoff_mm"] == pytest.approx(196.852, abs=1e-3)
-    assert components["engine_version"] == "rules-1.0.1"
+    assert components["engine_version"] == "rules-1.1.0"
 
 
 # --- invalid areas ----------------------------------------------------------------------------
@@ -324,7 +324,7 @@ def test_invalid_area_parameters_raise(field: str, value: float) -> None:
         compute(area, RAIN_BOMB, config=CONFIG)
 
 
-# --- golden scores, pinned to engine_version rules-1.0.1 ----------------------------------
+# --- golden scores, pinned to engine_version rules-1.1.0 ----------------------------------
 # If these change, the method changed: bump engine_version (see test_risk_config.PINNED).
 
 GOLDEN: list[tuple[str, dict[str, Any], tuple[int, str], tuple[int, str]]] = [
@@ -379,7 +379,7 @@ GOLDEN: list[tuple[str, dict[str, Any], tuple[int, str], tuple[int, str]]] = [
 def test_golden_scores_for_the_sample_tambons(
     scenario: str, values: dict[str, Any], first: tuple[int, str], second: tuple[int, str]
 ) -> None:
-    assert CONFIG.engine_version == "rules-1.0.1", "update the golden scores for the new version"
+    assert CONFIG.engine_version == "rules-1.1.0", "update the golden scores for the new version"
     inputs = make_inputs(**values)
     a = compute(TAMBON_990101, inputs, config=CONFIG)
     b = compute(TAMBON_990102, inputs, config=CONFIG)

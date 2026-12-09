@@ -12,6 +12,18 @@ class Observation(Base):
     __tablename__ = "observation"
     __table_args__ = (
         Index("ix_observation_area_variable_time", "area_id", "variable", "observed_at"),
+        # One row per reading: fetching overlapping time ranges again inserts nothing new.
+        # valid_for is NULL for observed values, so NULLs must count as equal here.
+        Index(
+            "uq_observation_reading",
+            "area_id",
+            "source",
+            "variable",
+            "observed_at",
+            "valid_for",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

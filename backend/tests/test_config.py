@@ -96,3 +96,39 @@ def test_settings_without_a_database_password_are_rejected(monkeypatch: pytest.M
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_ingestion_settings_have_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in (
+        "INGEST_INTERVAL_MINUTES",
+        "STALE_THRESHOLD_MINUTES",
+        "INGEST_ADAPTERS",
+        "MOCK_SCENARIO",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.ingest_interval_minutes == 15
+    assert settings.stale_threshold_minutes == 90
+    assert settings.ingest_adapter_names == ("mock",)
+    assert settings.mock_scenario == "normal"
+
+
+def test_ingest_adapters_is_a_comma_separated_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INGEST_ADAPTERS", " mock , tmd,,")
+    assert Settings(_env_file=None).ingest_adapter_names == ("mock", "tmd")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("INGEST_INTERVAL_MINUTES", "0"),
+        ("STALE_THRESHOLD_MINUTES", "-5"),
+        ("MOCK_SCENARIO", "flood"),
+    ],
+)
+def test_invalid_ingestion_settings_are_refused(
+    monkeypatch: pytest.MonkeyPatch, key: str, value: str
+) -> None:
+    monkeypatch.setenv(key, value)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

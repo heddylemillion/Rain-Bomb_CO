@@ -6,6 +6,8 @@ import threading
 import time
 from pathlib import Path
 
+from sqlalchemy import Engine
+
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
@@ -37,3 +39,37 @@ def test_worker_idles_then_exits_zero_on_sigterm() -> None:
     finally:
         watchdog.cancel()
         proc.kill()
+
+
+def _run_worker(
+    *args: str, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "app.workers.scheduler", *args],
+        cwd=BACKEND_DIR,
+        env={**os.environ, "LOG_LEVEL": "INFO", **(extra_env or {})},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_once_runs_a_single_cycle_and_exits(test_engine: Engine) -> None:
+    # The test database is migrated but holds no areas: the cycle has nothing to score.
+    result = _run_worker("--once", "--scenario", "rain_bomb")
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "cycle done: 0 areas scored" in output
+    assert "scenario rain_bomb" in output
+
+
+def test_an_unusable_adapter_list_stops_the_worker_at_start() -> None:
+    result = _run_worker("--once", extra_env={"INGEST_ADAPTERS": "mock,tmd"})
+    assert result.returncode == 2
+    assert "not implemented yet" in result.stdout + result.stderr
+
+
+def test_an_unknown_scenario_is_refused() -> None:
+    result = _run_worker("--scenario", "flood")
+    assert result.returncode == 2
+    assert "invalid choice" in result.stderr

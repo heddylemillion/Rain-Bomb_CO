@@ -45,8 +45,8 @@ docker compose down -v           # หยุดและลบข้อมูล
 | service | คืออะไร |
 |---|---|
 | `db` | PostgreSQL 16 พร้อม PostGIS และ pgvector (เหตุผลอยู่ใน [ADR 001](docs/adr/001-postgres-image-postgis-pgvector.md)) |
-| `backend` | FastAPI ตอนนี้มีเฉพาะ `/health` |
-| `worker` | process ของ scheduler ยังไม่มี job |
+| `backend` | FastAPI: `/health` และ `/api/v1/status` (ดู [docs/API.md](docs/API.md)) |
+| `worker` | ดึงข้อมูลและคำนวณคะแนนทุกตำบลทุก `INGEST_INTERVAL_MINUTES` นาที (ดูหัวข้อ "worker" ด้านล่าง) |
 | `frontend` | dev server ของ Next.js |
 
 โค้ดใน `backend/` และ `frontend/` ถูก mount เข้า container แก้ไฟล์แล้ว `backend` และ `frontend` จะ reload เองภายในราว 2 วินาที ไม่ต้อง build ใหม่
@@ -104,6 +104,28 @@ docker compose exec backend alembic revision --autogenerate -m "describe the cha
 ข้อมูลตั้งต้นของตำบลอยู่ใน `backend/data/seed/` และโหลดด้วย `python -m app.scripts.seed` รันซ้ำได้โดยไม่เกิดแถวซ้ำ
 ไฟล์ที่มีอยู่ตอนนี้เป็น**ตำบลสมมติ** ทั้งหมดและติดป้าย `is_simulated` รูปแบบไฟล์อยู่ใน [`backend/data/seed/README.md`](backend/data/seed/README.md)
 
+## worker: ดึงข้อมูลและคำนวณคะแนน
+
+worker ดึง observation จากแหล่งข้อมูลใน `INGEST_ADAPTERS` แล้วบันทึกคะแนนใหม่ลง `risk_score` ทุก `INGEST_INTERVAL_MINUTES` นาที (และทันทีที่เริ่ม)
+ตอนนี้มีแหล่งเดียวคือ `mock` ซึ่งสร้าง**ข้อมูลจำลอง** (ฝน น้ำทะเล น้ำคลอง) และติด `is_simulated=true` ทุกแถว
+แหล่งจริง (`xweather`, `tmd`, `tide`, `thaiwater`) ยังเป็นโครงที่รอรายละเอียด endpoint ถ้าใส่ไว้ใน `INGEST_ADAPTERS` worker จะไม่ยอมเริ่ม
+
+```bash
+docker compose exec worker python -m app.workers.scheduler --once                       # รันหนึ่งรอบแล้วจบ
+docker compose exec worker python -m app.workers.scheduler --once --scenario rain_bomb  # จำลองฝนระเบิด
+```
+
+- `--scenario rain_bomb` จำลองฝนระเบิดพร้อมน้ำทะเลหนุน (ฝนราว 90 มม./ชม. น้ำทะเล 1.9 ม.) ตำบลตัวอย่างทั้งสองจะขึ้นระดับ high
+  ข้อมูลซ้อมเก็บแยกเป็น source `mock_rain_bomb` รันแบบปกติครั้งถัดไปจึงกลับเป็นคะแนนปกติทันที
+  ให้ worker หลักใช้ฉากนี้ตลอดด้วย `MOCK_SCENARIO=rain_bomb` ใน `.env` แล้ว `docker compose up -d worker`
+  (`restart` ไม่อ่าน `.env` ใหม่) ตรวจได้จากบรรทัด log `worker started (... scenario rain_bomb ...)`
+- ฝนระเบิดเริ่มนับจากตอนที่ process เริ่ม รัน `--once --scenario rain_bomb` ซ้ำหรือ restart worker จะเริ่มฝนระเบิดลูกใหม่
+  ถ้าต้องการดูคะแนนค่อย ๆ ลดลง ให้ปล่อย worker ที่ใช้ `MOCK_SCENARIO=rain_bomb` ทำงานต่อเนื่องโดยไม่ restart
+- ความสดของแต่ละแหล่งและคะแนนล่าสุดของแต่ละตำบลดูได้ที่ `GET /api/v1/status`
+- worker ตรวจว่าฐานข้อมูลอยู่ที่ migration ล่าสุดก่อนทุกรอบ ถ้ายังไม่ได้ `alembic upgrade head` จะข้ามรอบนั้นและ log บอก
+  (`--once` จบด้วย exit code 2) ส่วน `risk_weights.yaml` ที่ผิดทำให้ worker ไม่ยอมเริ่ม
+- วิธีแปลง observation เป็นคะแนนอยู่ใน [docs/RISK_METHOD.md](docs/RISK_METHOD.md) ส่วนสัญญาของ adapter อยู่ใน [ADR 004](docs/adr/004-ingestion.md)
+
 ## รันโดยไม่ใช้ Docker
 
 ต้องมี [uv](https://docs.astral.sh/uv/), Node.js 24 และ pnpm (`corepack enable pnpm`)
@@ -117,6 +139,7 @@ uv run alembic upgrade head                 # สร้างตาราง
 uv run python -m app.scripts.seed           # โหลดตำบลตัวอย่าง
 uv run uvicorn app.main:app --reload        # http://localhost:8000/health
 uv run python -m app.workers.scheduler      # worker (หยุดด้วย Ctrl+C)
+uv run python -m app.workers.scheduler --once --scenario rain_bomb   # หนึ่งรอบ ฉากฝนระเบิด
 
 # Frontend
 cd frontend
@@ -167,7 +190,7 @@ test ฝั่ง frontend (Vitest, Playwright) จะเพิ่มใน Phas
 ```
 ├── docker-compose.yml     # dev environment ทั้งระบบ
 ├── .env.example
-├── docs/                  # BUILD_PLAN, API, adr/
+├── docs/                  # BUILD_PLAN, API, RISK_METHOD, adr/
 ├── backend/
 │   ├── pyproject.toml     # dependency + config ของ ruff, mypy, pytest
 │   ├── alembic/           # migration ของฐานข้อมูล (versions/)
@@ -177,8 +200,12 @@ test ฝั่ง frontend (Vitest, Playwright) จะเพิ่มใน Phas
 │   │   ├── schemas/       # Pydantic schema
 │   │   ├── core/          # config, db, logging
 │   │   ├── models/        # SQLAlchemy models (ตารางทั้งหมด)
+│   │   ├── services/
+│   │   │   ├── risk_engine/   # คำนวณคะแนน (docs/RISK_METHOD.md)
+│   │   │   └── ingestion/     # adapter ของแหล่งข้อมูล + mock (ADR 004)
 │   │   ├── scripts/       # seed
-│   │   └── workers/       # scheduler
+│   │   └── workers/       # scheduler + รอบดึงข้อมูลและคำนวณ
+│   ├── config/            # risk_weights.yaml: น้ำหนักและเกณฑ์ของ Risk Engine
 │   ├── data/seed/         # ข้อมูลตั้งต้นของตำบล (ตอนนี้เป็นข้อมูลสมมติ)
 │   └── tests/
 ├── frontend/

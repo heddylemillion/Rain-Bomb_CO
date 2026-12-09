@@ -96,6 +96,16 @@ class Screening(_Section):
     min_level_ratio: float = Field(le=0.0)
 
 
+class InputWindows(_Section):
+    """How observations become engine inputs (services/risk_engine/inputs.py), in hours."""
+
+    rain_past_hours: int = Field(gt=0)
+    rain_forecast_hours: int = Field(gt=0)
+    intensity_past_hours: int = Field(gt=0)
+    intensity_forecast_hours: int = Field(gt=0)
+    tide_forecast_hours: int = Field(gt=0)
+
+
 class RiskConfig(_Section):
     engine_version: str = Field(pattern=r"^rules-\d+\.\d+\.\d+$")
     weights: Weights
@@ -107,6 +117,7 @@ class RiskConfig(_Section):
     max_score: int = Field(gt=0, le=_SCORE_CEILING)
     fallbacks: Fallbacks
     screening: Screening
+    inputs: InputWindows
 
     @model_validator(mode="after")
     def _tiers_reachable(self) -> "RiskConfig":
