@@ -1,6 +1,6 @@
 # RISK_METHOD.md — วิธีคำนวณคะแนนความเสี่ยง
 
-- **engine_version ปัจจุบัน: `rules-1.0.0`** (Phase 1: rule-based)
+- **engine_version ปัจจุบัน: `rules-1.0.1`** (Phase 1: rule-based) ดูประวัติการเปลี่ยนแปลงในหัวข้อ 9
 - โค้ด: `backend/app/services/risk_engine/`
 - พารามิเตอร์ทุกตัว: `backend/config/risk_weights.yaml` (ไม่มีค่าใดฝังในโค้ด)
 - เอกสารนี้ต้องตรงกับโค้ดและ YAML เสมอ ถ้าพบว่าไม่ตรง ให้ถือว่าเป็นบั๊กและแจ้งผู้ดูแลโครงการ
@@ -101,6 +101,8 @@ score = min(score, 100)
 4. hazard = ผลรวมถ่วงน้ำหนัก (คำนวณด้วยความละเอียดเต็ม ไม่ปัดระหว่างทาง)
 5. คูณ exposure multiplier แล้วปัดเป็นจำนวนเต็มด้วย `round()` ของ Python
    ซึ่งปัดค่า .5 พอดีไปหาเลขคู่ (เช่น 12.5 → 12, 37.5 → 38) ตามที่ CLAUDE.md เขียนไว้ตรงตัว
+   ก่อนปัดจะตัดทศนิยมเหลือ 9 ตำแหน่ง เพื่อตัดความคลาดเคลื่อนของเลขทศนิยมฐานสอง
+   (เช่น 0.5 × 0.79 × 100 ซึ่งควรเป็น 39.5 แต่คอมพิวเตอร์ได้ 39.49999999999999 จะถูกปัดเป็น 40 ไม่ใช่ 39)
 6. บวกโบนัส compound (ถ้าเข้าเงื่อนไข)
 7. ตัดที่ `max_score` (100)
 8. หา tier จากคะแนนสุดท้าย (หลังบวกโบนัสและตัดเพดานแล้ว)
@@ -125,11 +127,16 @@ engine **ไม่หยุดทำงาน** เพราะข้อมู�
 | input เป็น `None` | ใช้ fallback ของปัจจัยนั้น, ใส่ชื่อใน `missing_inputs` |
 | NaN หรือ infinity | ปฏิเสธ → เหมือน `None` และใส่ใน `rejected_inputs` พร้อมเหตุผล |
 | ฝน (`rain_mm`, `rain_intensity_mm_hr`) ติดลบ | ปฏิเสธ |
-| `tide_pctile` นอกช่วง 0–1 | ปฏิเสธ |
+| `tide_pctile` นอกช่วง 0–1 | ปฏิเสธ (มีผลแค่ปิดกฎ compound ไม่มี fallback) |
 | ระดับน้ำทะเล/คลองติดลบ | **ใช้ได้** (ต่ำกว่า datum) ค่า ratio ติดลบจะถูก clip เป็น 0 |
+| ระดับน้ำทะเล/คลองต่ำกว่า `screening.min_level_ratio` (−1) × ค่าอ้างอิง (`tide_max_ref_m` หรือ `bank_height_m`) | ปฏิเสธ ถือเป็นรหัส "ไม่มีข้อมูล" เช่น −9999 ไม่ใช่น้ำแห้ง |
+| ค่าใหญ่จน ratio เกินขอบเขตตัวเลข | ปฏิเสธ (ฝนสะสมที่ใหญ่มากยังคำนวณได้ โดย runoff ถูก clip เป็น 1) |
 | `tide_pctile` ขาด | ไม่มีปัจจัยใดใช้ fallback แต่กฎ compound ไม่ถูกประเมิน |
-| พารามิเตอร์ของพื้นที่ผิด (เช่น CN = 0, exposure 1.5) | `AreaParameterError` ทันที เพราะเป็นความผิดของข้อมูลตั้งต้น ต้องแก้ที่ seed |
+| พารามิเตอร์ของพื้นที่ผิด (เช่น CN = 0 หรือเล็กจน S ล้นขอบเขต, exposure 1.5) | `AreaParameterError` ทันที เพราะเป็นความผิดของข้อมูลตั้งต้น ต้องแก้ที่ seed |
 | `risk_weights.yaml` ผิด (ผลรวมน้ำหนักไม่เท่ากับ 1, key ซ้ำ/เกิน/ขาด, ชนิดข้อมูลผิด) | `RiskConfigError` บอกชื่อ key ตั้งแต่ตอนโหลด |
+
+input ต้องเป็นตัวเลขเท่านั้น `RiskInputs` ปฏิเสธ `True`/`False` และข้อความตั้งแต่ตอนสร้าง (strict) จำนวนเต็มใช้ได้
+adapter ใน Phase 3 ควรแปลงรหัส "ไม่มีข้อมูล" ของแต่ละแหล่งเป็น `None` เอง การคัดกรองข้างบนเป็นด่านสุดท้ายเท่านั้น
 
 ค่า fallback (normalized) ทุกตัว = **0.5** (`fallbacks.*` ใน YAML) ตามที่เจ้าของโครงการเลือกเมื่อ 2026-12-09
 เหตุผล: ค่า 0 ทำให้คะแนนตกฮวบเมื่อ feed ล่มระหว่างพายุ ส่วนค่า 1 ทำให้เตือนผิดบ่อย
@@ -152,7 +159,10 @@ engine **ไม่หยุดทำงาน** เพราะข้อมู�
 | `hazard` | ผลรวม contribution |
 | `exposure_multiplier` | 0.7 + 0.3 × exposure |
 | `base_score` | คะแนนก่อนบวก compound |
-| `compound` | `evaluated`, `triggered`, `bonus` |
+| `compound` | `evaluated`, `triggered`, `bonus` และค่าที่ใช้เทียบกับเกณฑ์: `tide_pctile` / `tide_pctile_min`, `drainage_ratio` / `drainage_ratio_min` |
+| `score` | คะแนนสุดท้าย (หลังบวก compound และตัดเพดาน) ตรงกับ `risk_score.score` |
+| `max_score`, `capped` | เพดานคะแนน และ `true` ถ้า base + bonus เกินเพดานจนถูกตัด |
+| `tiers` | เกณฑ์ `medium_min`, `high_min` ที่ใช้ตัดสิน tier |
 | `missing_inputs` | ชื่อ input ที่ขาดหรือถูกปฏิเสธ (ว่าง = ครบ) |
 | `rejected_inputs` | รายการ `{input, value, reason}` ของค่าที่ถูกปฏิเสธ |
 
@@ -188,7 +198,7 @@ hazard     = 0.9583
 multiplier = 0.7 + 0.3 × 0.8 = 0.94
 base       = round(100 × 0.9583 × 0.94) = round(90.08) = 90
 compound   : 0.92 >= 0.80 และ 2.00 >= 1.0 → +15 = 105
-score      = min(105, 100) = 100 → high, compound_flag = true
+score      = min(105, 100) = 100 → high, compound_flag = true, capped = true
 ```
 
 ### 8.3 ผลอ้างอิง (golden) ของตำบลสมมติทั้งสอง
@@ -208,6 +218,15 @@ score      = min(105, 100) = 100 → high, compound_flag = true
 
 ## 9. การเปลี่ยนวิธีคำนวณ (engine_version)
 
+### ประวัติ
+
+| เวอร์ชัน | วันที่ | การเปลี่ยนแปลง |
+|---|---|---|
+| `rules-1.0.0` | 2026-12-09 | เวอร์ชันแรกตาม CLAUDE.md หัวข้อ 6 |
+| `rules-1.0.1` | 2026-12-09 | ตัดความคลาดเคลื่อนทศนิยมก่อนปัด (39.5 → 40), ปฏิเสธระดับน้ำต่ำกว่า −1 × ค่าอ้างอิง (`screening.min_level_ratio`), ปฏิเสธค่าที่ทำให้ ratio ล้นขอบเขต, RiskInputs ไม่รับ boolean, เพิ่ม `score`/`max_score`/`capped`/`tiers` และรายละเอียด compound ใน components คะแนน golden ไม่เปลี่ยน |
+
+### วิธีเปลี่ยน
+
 `engine_version` อยู่ใน `risk_weights.yaml` รูปแบบ `rules-MAJOR.MINOR.PATCH` (prefix `rules-` แยกจากโมเดล ML ใน Phase 10)
 ทุกคะแนนที่บันทึกจะเก็บเวอร์ชันไว้ จึงย้อนดูได้ว่าคะแนนเก่าคิดด้วยวิธีไหน
 
@@ -224,6 +243,7 @@ worker และ API อ่าน YAML ครั้งเดียวตอน�
 |---|---|---|
 | `normalization.tide_max_ref_m` | 2.0 ม. | **ASSUMPTION** รอสถานีน้ำทะเลและ datum ของตำบลนำร่อง |
 | `fallbacks.*` | 0.5 | **ASSUMPTION** เลือกโดยเจ้าของโครงการ ต้องให้นักอุทกวิทยาตรวจ |
+| `screening.min_level_ratio` | −1.0 | **ASSUMPTION** ต้องตรวจกับ datum ของสถานีจริงว่าระดับน้ำต่ำสุดที่เป็นไปได้อยู่ที่เท่าไร |
 | ตาราง CN (`data/seed/cn_table.csv`) | USDA TR-55 | ยังไม่ได้ตรวจว่าเหมาะกับประเทศไทย |
 | `normalization.runoff_norm_mm` | 150 มม. | ค่าเริ่มต้นจาก CLAUDE.md ยังไม่ได้สอบเทียบกับเหตุการณ์จริง |
 | น้ำหนักและเกณฑ์ทั้งหมด | ตาม CLAUDE.md | ยังไม่ได้สอบเทียบ จะทบทวนด้วย labels จากชุมชน (Phase 8–10) |

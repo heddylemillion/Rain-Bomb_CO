@@ -43,7 +43,9 @@ class RiskInputs(BaseModel):
     components["missing_inputs"].
     """
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    # strict: a bool or a numeric string is refused instead of becoming 1.0 / a number
+    # (True as tide_pctile would be the top percentile). Integers are still accepted.
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     # Rain depth P (mm) over the event window, used by SCS-CN.
     rain_mm: float | None

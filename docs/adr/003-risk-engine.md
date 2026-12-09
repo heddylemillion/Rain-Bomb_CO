@@ -16,12 +16,15 @@ Phase 2 สร้าง Risk Engine ตาม CLAUDE.md หัวข้อ 6 ซ
 2. **พารามิเตอร์อยู่ที่ `backend/config/risk_weights.yaml`** (ไม่ใช่ `config/` ที่ root) เพราะ container mount เฉพาะ `./backend`
    โหลดด้วย PyYAML แล้วตรวจด้วย Pydantic แบบ strict + `extra="forbid"` ปฏิเสธ key ซ้ำ ผลรวมน้ำหนักต้องเท่ากับ 1 (คลาดได้ 1e-9)
    อ่านครั้งเดียวต่อ process (`get_config()`), ต้อง restart หลังแก้
-3. **`engine_version` อยู่ใน YAML** (`rules-1.0.0`) และมี test pin ค่าทุกตัวคู่กับเวอร์ชัน รวมถึง golden scores ของตำบลตัวอย่าง
+3. **`engine_version` อยู่ใน YAML** (เริ่มที่ `rules-1.0.0`) และมี test pin ค่าทุกตัวคู่กับเวอร์ชัน รวมถึง golden scores ของตำบลตัวอย่าง
    ถ้าแก้ค่าโดยไม่แก้ pin test จะ fail และบอกให้เพิ่มเวอร์ชัน
-4. **ข้อมูลขาดหรือผิดปกติไม่ทำให้ engine ล้ม แต่ไม่เงียบ:** input ที่เป็น `None`, NaN/inf, ฝนติดลบ หรือ `tide_pctile` นอก 0–1
-   ใช้ค่า fallback (0.5) ของปัจจัยนั้น และถูกบันทึกใน `components.missing_inputs` / `rejected_inputs`
-   กฎ compound จะไม่ถูกประเมินบนข้อมูลที่ขาด ส่วนพารามิเตอร์ของพื้นที่หรือ config ที่ผิด raise error ทันที
+4. **ข้อมูลขาดหรือผิดปกติไม่ทำให้ engine ล้ม แต่ไม่เงียบ:** input ของปัจจัยที่เป็น `None`, NaN/inf, ฝนติดลบ,
+   ระดับน้ำต่ำกว่า `screening.min_level_ratio` × ค่าอ้างอิง (รหัส "ไม่มีข้อมูล" เช่น −9999) หรือค่าที่ทำให้ ratio ล้นขอบเขต
+   ใช้ค่า fallback (0.5) ของปัจจัยนั้น ส่วน `tide_pctile` ที่ขาดหรือนอก 0–1 ไม่มี fallback แต่ทำให้กฎ compound ไม่ถูกประเมิน
+   ทุกกรณีถูกบันทึกใน `components.missing_inputs` / `rejected_inputs`
+   ส่วนพารามิเตอร์ของพื้นที่หรือ config ที่ผิด raise error ทันที
 5. **`RiskInputs` บังคับทุก field แต่ยอมให้เป็น `None`** ผู้เรียกต้องระบุเองว่าไม่มีข้อมูล ลืมใส่ไม่ได้
+   และเป็น strict: ไม่รับ boolean หรือข้อความ
 6. **`components` เก็บตัวเลขความละเอียดเต็ม** และมี key ครบทุกครั้ง เพื่อให้ UI/แชทบอทอธิบายคะแนนได้โดยไม่ต้องคำนวณเอง (กฎเหล็กข้อ 1)
 
 รายละเอียดสูตรและค่าต่าง ๆ อยู่ใน `docs/RISK_METHOD.md`

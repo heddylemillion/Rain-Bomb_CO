@@ -195,6 +195,53 @@ def test_an_unusable_reading_is_rejected_and_treated_as_missing(
     assert reason in rejected["reason"]
 
 
+@pytest.mark.parametrize(
+    ("name", "value", "factor"),
+    [
+        ("tide_max_next6h_m", -9999.0, "tide"),  # below -tide_max_ref_m (2.0 m)
+        ("tide_max_next6h_m", -2.01, "tide"),
+        ("canal_level_m", -999.0, "canal"),  # below -bank_height_m (1.8 m)
+        ("canal_level_m", -1.81, "canal"),
+    ],
+)
+def test_a_missing_data_code_is_rejected_not_scored_as_dry(
+    name: str, value: float, factor: str
+) -> None:
+    features = build_features(check_area(TAMBON_990101), make_inputs(**{name: value}), CONFIG)
+    assert features.missing_inputs == [name]
+    assert features.factors[factor].source == "fallback"
+    assert features.factors[factor].value == 0.5
+    assert "below" in features.rejected_inputs[0]["reason"]
+
+
+def test_the_lowest_plausible_level_is_set_in_the_config() -> None:
+    config = make_config(screening={"min_level_ratio": -0.1})
+    features = build_features(
+        check_area(TAMBON_990101), make_inputs(tide_max_next6h_m=-0.4), config
+    )
+    assert features.missing_inputs == ["tide_max_next6h_m"]
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("rain_intensity_mm_hr", 1e308), ("tide_max_next6h_m", 1.7e308), ("canal_level_m", 1e308)],
+)
+def test_a_ratio_too_large_to_represent_is_rejected(name: str, value: float) -> None:
+    area = check_area(AreaStub(drain_capacity_mm_hr=0.5, bank_height_m=0.5))
+    features = build_features(
+        area, make_inputs(**{name: value}), make_config(normalization={"tide_max_ref_m": 0.5})
+    )
+    assert features.missing_inputs == [name]
+    assert "too large" in features.rejected_inputs[0]["reason"]
+    assert all(v is None or math.isfinite(v) for v in features.derived.values())
+
+
+def test_huge_rain_depth_is_scored_not_crashed() -> None:
+    features = build_features(check_area(TAMBON_990101), make_inputs(rain_mm=1e200), CONFIG)
+    assert features.factors["runoff"].value == 1.0
+    assert features.missing_inputs == []
+
+
 def test_negative_water_levels_are_valid_readings() -> None:
     inputs = make_inputs(tide_max_next6h_m=-0.2, canal_level_m=-0.1)
     features = build_features(check_area(TAMBON_990101), inputs, CONFIG)
@@ -217,6 +264,7 @@ def test_negative_water_levels_are_valid_readings() -> None:
         ("bank_height_m", -1.0),
         ("exposure", 1.5),
         ("exposure", math.nan),
+        ("cn", 1e-306),  # passes 0 < cn but S overflows to infinity
     ],
 )
 def test_out_of_range_area_parameters_are_refused_and_named(field: str, value: float) -> None:

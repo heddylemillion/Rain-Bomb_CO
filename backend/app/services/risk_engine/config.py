@@ -92,6 +92,10 @@ class Fallbacks(_Section):
     canal: Unit
 
 
+class Screening(_Section):
+    min_level_ratio: float = Field(le=0.0)
+
+
 class RiskConfig(_Section):
     engine_version: str = Field(pattern=r"^rules-\d+\.\d+\.\d+$")
     weights: Weights
@@ -102,6 +106,7 @@ class RiskConfig(_Section):
     tiers: Tiers
     max_score: int = Field(gt=0, le=_SCORE_CEILING)
     fallbacks: Fallbacks
+    screening: Screening
 
     @model_validator(mode="after")
     def _tiers_reachable(self) -> "RiskConfig":

@@ -65,6 +65,18 @@ def compute(
             "evaluated": compound.evaluated,
             "triggered": compound.triggered,
             "bonus": compound.bonus,
+            # The values compared and their thresholds, so "why no bonus" can be answered.
+            "tide_pctile": features.tide_pctile,
+            "tide_pctile_min": config.compound.tide_pctile_min,
+            "drainage_ratio": features.derived["drainage_ratio"],
+            "drainage_ratio_min": config.compound.drainage_ratio_min,
+        },
+        "score": score,
+        "max_score": config.max_score,
+        "capped": base + compound.bonus > config.max_score,
+        "tiers": {
+            "medium_min": config.tiers.medium_min,
+            "high_min": config.tiers.high_min,
         },
         "missing_inputs": list(features.missing_inputs),
         "rejected_inputs": [dict(item) for item in features.rejected_inputs],

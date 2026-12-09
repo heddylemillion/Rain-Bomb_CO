@@ -28,6 +28,10 @@ COMPONENT_KEYS = {
     "exposure_multiplier",
     "base_score",
     "compound",
+    "score",
+    "max_score",
+    "capped",
+    "tiers",
     "missing_inputs",
     "rejected_inputs",
 }
@@ -43,7 +47,7 @@ def test_compute_returns_score_tier_components_compound_flag_engine_version() ->
     assert result.tier in ("low", "medium", "high")
     assert isinstance(result.components, dict)
     assert isinstance(result.compound_flag, bool)
-    assert result.engine_version == CONFIG.engine_version == "rules-1.0.0"
+    assert result.engine_version == CONFIG.engine_version == "rules-1.0.1"
 
 
 def test_compute_uses_the_shipped_config_by_default() -> None:
@@ -94,11 +98,28 @@ def test_tier_boundaries_end_to_end(elevation_pctile: float, score: int, tier: s
 
 def test_rain_bomb_with_high_tide_adds_the_bonus_and_is_capped_at_100() -> None:
     result = compute(TAMBON_990101, RAIN_BOMB, config=CONFIG)
-    assert result.components["base_score"] == 90
-    assert result.components["compound"] == {"evaluated": True, "triggered": True, "bonus": 15}
+    components = result.components
+    assert components["base_score"] == 90
+    assert components["compound"] == {
+        "evaluated": True,
+        "triggered": True,
+        "bonus": 15,
+        "tide_pctile": 0.92,
+        "tide_pctile_min": 0.80,
+        "drainage_ratio": 2.0,
+        "drainage_ratio_min": 1.0,
+    }
     assert result.compound_flag is True
     assert result.score == 100  # 90 + 15 = 105, capped
     assert result.tier == "high"
+    # The components alone explain the stored score and tier.
+    assert (components["score"], components["max_score"], components["capped"]) == (100, 100, True)
+    assert components["tiers"] == {"medium_min": 40, "high_min": 70}
+
+
+def test_an_uncapped_score_says_so() -> None:
+    components = compute(TAMBON_990102, RAIN_BOMB, config=CONFIG).components
+    assert (components["score"], components["capped"]) == (88, False)
 
 
 def test_the_cap_comes_from_the_config() -> None:
@@ -156,7 +177,9 @@ def test_compound_never_fires_on_fallback_data() -> None:
     inputs = make_inputs(rain_mm=250, rain_intensity_mm_hr=None, tide_pctile=0.9)
     result = compute(TAMBON_990101, inputs, config=config)
     assert result.components["factors"]["drainage"]["value"] == 1.0
-    assert result.components["compound"] == {"evaluated": False, "triggered": False, "bonus": 0}
+    compound = result.components["compound"]
+    assert (compound["evaluated"], compound["triggered"], compound["bonus"]) == (False, False, 0)
+    assert compound["drainage_ratio"] is None
     assert result.compound_flag is False
     assert result.score == result.components["base_score"]
 
@@ -209,6 +232,53 @@ def test_unusable_readings_are_rejected_listed_and_scored_on_fallbacks() -> None
     assert components["factors"]["drainage"]["source"] == "fallback"
 
 
+def test_a_missing_data_code_does_not_lower_the_score() -> None:
+    # -9999 is a common "no reading" code: it must not count as a dry canal and sea.
+    sentinels = make_inputs(tide_max_next6h_m=-9999, canal_level_m=-999, tide_pctile=None)
+    missing = make_inputs(tide_max_next6h_m=None, canal_level_m=None, tide_pctile=None)
+    with_codes = compute(TAMBON_990101, sentinels, config=CONFIG)
+    assert with_codes.score == compute(TAMBON_990101, missing, config=CONFIG).score
+    assert [r["input"] for r in with_codes.components["rejected_inputs"]] == [
+        "tide_max_next6h_m",
+        "canal_level_m",
+    ]
+
+
+@pytest.mark.parametrize(
+    "inputs", [make_inputs(rain_mm=1e300), make_inputs(rain_intensity_mm_hr=1e308)]
+)
+def test_extreme_finite_inputs_neither_crash_nor_break_json(inputs: RiskInputs) -> None:
+    area = AreaStub(drain_capacity_mm_hr=0.5)
+    components = compute(area, inputs, config=CONFIG).components
+    json.dumps(components, allow_nan=False)
+
+
+def test_an_exact_half_at_the_tier_boundary_rounds_up_to_medium() -> None:
+    # hazard 0.5 x multiplier 0.79 = 39.5 exactly -> round half to even -> 40.
+    area = AreaStub(cn=80, elevation_pctile=0.0, drain_capacity_mm_hr=40, exposure=0.3)
+    inputs = make_inputs(
+        rain_mm=None,
+        rain_intensity_mm_hr=24,
+        tide_max_next6h_m=None,
+        tide_pctile=None,
+        canal_level_m=0,
+    )
+    result = compute(area, inputs, config=CONFIG)
+    assert result.components["hazard"] == pytest.approx(0.5)
+    assert (result.score, result.tier) == (40, "medium")
+
+
+@pytest.mark.parametrize("field", ["tide_pctile", "rain_mm"])
+def test_inputs_refuse_booleans(field: str) -> None:
+    # A stray True would otherwise become 1.0: the top percentile, enough for the bonus.
+    with pytest.raises(ValueError):
+        make_inputs(**{field: True})  # type: ignore[arg-type]
+
+
+def test_inputs_accept_integers() -> None:
+    assert make_inputs(rain_mm=250).rain_mm == 250.0
+
+
 # --- components ------------------------------------------------------------------------------
 
 
@@ -241,7 +311,7 @@ def test_components_explain_the_score() -> None:
     }
     assert components["derived"]["drainage_ratio"] == pytest.approx(2.0)
     assert components["derived"]["runoff_mm"] == pytest.approx(196.852, abs=1e-3)
-    assert components["engine_version"] == "rules-1.0.0"
+    assert components["engine_version"] == "rules-1.0.1"
 
 
 # --- invalid areas ----------------------------------------------------------------------------
@@ -254,7 +324,7 @@ def test_invalid_area_parameters_raise(field: str, value: float) -> None:
         compute(area, RAIN_BOMB, config=CONFIG)
 
 
-# --- golden scores, pinned to engine_version rules-1.0.0 ----------------------------------
+# --- golden scores, pinned to engine_version rules-1.0.1 ----------------------------------
 # If these change, the method changed: bump engine_version (see test_risk_config.PINNED).
 
 GOLDEN: list[tuple[str, dict[str, Any], tuple[int, str], tuple[int, str]]] = [
@@ -309,7 +379,7 @@ GOLDEN: list[tuple[str, dict[str, Any], tuple[int, str], tuple[int, str]]] = [
 def test_golden_scores_for_the_sample_tambons(
     scenario: str, values: dict[str, Any], first: tuple[int, str], second: tuple[int, str]
 ) -> None:
-    assert CONFIG.engine_version == "rules-1.0.0", "update the golden scores for the new version"
+    assert CONFIG.engine_version == "rules-1.0.1", "update the golden scores for the new version"
     inputs = make_inputs(**values)
     a = compute(TAMBON_990101, inputs, config=CONFIG)
     b = compute(TAMBON_990102, inputs, config=CONFIG)

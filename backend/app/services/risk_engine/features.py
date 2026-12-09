@@ -6,7 +6,10 @@
     canal    = canal_level_m / bank_height_m
     lowland  = 1 - elevation_pctile
 
-Each factor is clipped to 0-1. An input that is missing or unusable is never silent: the
+Each factor is clipped to 0-1. A tide or canal level below screening.min_level_ratio x its
+reference, or a reading whose ratio overflows, counts as unusable.
+
+An input that is missing or unusable is never silent: the
 factor takes the configured fallback and the input is listed in `missing_inputs`
 (and, if a value was given but refused, in `rejected_inputs` with the reason).
 """
@@ -66,7 +69,7 @@ def _area_value(
 
 def check_area(area: AreaParameters) -> AreaValues:
     """Copy the parameters the engine needs, refusing any that are missing or out of range."""
-    return AreaValues(
+    values = AreaValues(
         cn=_area_value(area, "cn", lambda v: 0 < v <= 100, "above 0 and at most 100"),
         elevation_pctile=_area_value(
             area, "elevation_pctile", lambda v: 0 <= v <= 1, "between 0 and 1"
@@ -75,6 +78,8 @@ def check_area(area: AreaParameters) -> AreaValues:
         bank_height_m=_area_value(area, "bank_height_m", lambda v: v > 0, "above 0"),
         exposure=_area_value(area, "exposure", lambda v: 0 <= v <= 1, "between 0 and 1"),
     )
+    retention_mm(values.cn)  # a cn so small that S overflows is refused here too
+    return values
 
 
 @dataclass(frozen=True)
@@ -106,9 +111,9 @@ def _rejection_reason(name: str, value: float) -> str | None:
     return None
 
 
-def _screen(inputs: RiskInputs) -> tuple[dict[str, float | None], list[str], list[dict[str, str]]]:
+def _screen(inputs: RiskInputs) -> tuple[dict[str, float | None], list[dict[str, str]]]:
+    """Readings that are usable on their own; the others become None and are recorded."""
     usable: dict[str, float | None] = {}
-    missing: list[str] = []
     rejected: list[dict[str, str]] = []
     for name in INPUT_NAMES:
         value: float | None = getattr(inputs, name)
@@ -117,10 +122,42 @@ def _screen(inputs: RiskInputs) -> tuple[dict[str, float | None], list[str], lis
             if reason is not None:
                 rejected.append({"input": name, "value": str(value), "reason": reason})
                 value = None
-        if value is None:
-            missing.append(name)
         usable[name] = value
-    return usable, missing, rejected
+    return usable, rejected
+
+
+class _Screened:
+    """Usable readings plus the record of every reading refused so far."""
+
+    def __init__(self, inputs: RiskInputs) -> None:
+        self.usable, self.rejected = _screen(inputs)
+
+    def ratio(self, name: str, reference: float, min_ratio: float | None = None) -> float | None:
+        """reading / reference, or None (and a rejection) when the result is not usable."""
+        value = self.usable[name]
+        if value is None:
+            return None
+        ratio = value / reference
+        if not math.isfinite(ratio):
+            self._reject(name, "value too large: ratio is not a finite number")
+            return None
+        if min_ratio is not None and ratio < min_ratio:
+            self._reject(
+                name,
+                f"level below {min_ratio:g} x its reference: treated as a missing-data code",
+            )
+            return None
+        return ratio
+
+    def _reject(self, name: str, reason: str) -> None:
+        self.rejected.append({"input": name, "value": str(self.usable[name]), "reason": reason})
+        self.usable[name] = None
+
+    def missing(self) -> list[str]:
+        return [name for name in INPUT_NAMES if self.usable[name] is None]
+
+    def rejections(self) -> list[dict[str, str]]:
+        return sorted(self.rejected, key=lambda item: INPUT_NAMES.index(item["input"]))
 
 
 def _ratio_factor(ratio: float | None, fallback: float) -> Factor:
@@ -131,27 +168,22 @@ def _ratio_factor(ratio: float | None, fallback: float) -> Factor:
 
 def build_features(area: AreaValues, inputs: RiskInputs, config: RiskConfig) -> Features:
     """Normalized factors plus everything needed to explain them."""
-    usable, missing, rejected = _screen(inputs)
+    screened = _Screened(inputs)
     norm = config.normalization
     fallbacks = config.fallbacks
+    ia_ratio = config.scs_cn.initial_abstraction_ratio
+    min_level = config.screening.min_level_ratio
 
     retention = retention_mm(area.cn)
-    abstraction = initial_abstraction_mm(retention, config.scs_cn.initial_abstraction_ratio)
+    abstraction = initial_abstraction_mm(retention, ia_ratio)
 
-    rain = usable["rain_mm"]
-    runoff = (
-        None if rain is None else runoff_mm(rain, area.cn, config.scs_cn.initial_abstraction_ratio)
-    )
+    rain = screened.usable["rain_mm"]
+    runoff = None if rain is None else runoff_mm(rain, area.cn, ia_ratio)
     runoff_ratio = None if runoff is None else runoff / norm.runoff_norm_mm
 
-    intensity = usable["rain_intensity_mm_hr"]
-    drainage_ratio = None if intensity is None else intensity / area.drain_capacity_mm_hr
-
-    tide = usable["tide_max_next6h_m"]
-    tide_ratio = None if tide is None else tide / norm.tide_max_ref_m
-
-    canal = usable["canal_level_m"]
-    canal_ratio = None if canal is None else canal / area.bank_height_m
+    drainage_ratio = screened.ratio("rain_intensity_mm_hr", area.drain_capacity_mm_hr)
+    tide_ratio = screened.ratio("tide_max_next6h_m", norm.tide_max_ref_m, min_level)
+    canal_ratio = screened.ratio("canal_level_m", area.bank_height_m, min_level)
 
     factors = {
         "runoff": _ratio_factor(runoff_ratio, fallbacks.runoff),
@@ -170,10 +202,10 @@ def build_features(area: AreaValues, inputs: RiskInputs, config: RiskConfig) -> 
         "canal_ratio": canal_ratio,
     }
     return Features(
-        inputs=usable,
+        inputs=dict(screened.usable),
         derived=derived,
         factors=factors,
-        tide_pctile=usable["tide_pctile"],
-        missing_inputs=missing,
-        rejected_inputs=rejected,
+        tide_pctile=screened.usable["tide_pctile"],
+        missing_inputs=screened.missing(),
+        rejected_inputs=screened.rejections(),
     )

@@ -6,7 +6,7 @@
 # the golden scores in tests/risk_engine/test_risk_scorer.py and docs/RISK_METHOD.md.
 # The worker and API read this file once at start-up: restart them after editing.
 
-engine_version: "rules-1.0.0"
+engine_version: "rules-1.0.1"
 
 # hazard = sum(weight * factor); the weights must add up to 1.
 weights:
@@ -55,3 +55,9 @@ fallbacks:
   drainage: 0.5
   tide: 0.5
   canal: 0.5
+
+# Plausibility screening of readings.
+screening:
+  # A tide or canal level below min_level_ratio x its reference (tide_max_ref_m or
+  # bank_height_m) is treated as a missing-data code (e.g. -9999), not as a real reading.
+  min_level_ratio: -1.0

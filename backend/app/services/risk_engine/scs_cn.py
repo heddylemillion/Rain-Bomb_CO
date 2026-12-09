@@ -16,7 +16,10 @@ def retention_mm(cn: float) -> float:
     """Potential maximum retention S for a curve number in (0, 100]."""
     if not (math.isfinite(cn) and 0 < cn <= 100):
         raise AreaParameterError(f"cn must be above 0 and at most 100, got {cn}")
-    return 25400 / cn - 254
+    retention = 25400 / cn - 254
+    if not math.isfinite(retention):
+        raise AreaParameterError(f"cn {cn} is too small: retention S is not a finite number")
+    return retention
 
 
 def initial_abstraction_mm(retention: float, ratio: float) -> float:
@@ -33,4 +36,6 @@ def runoff_mm(rain_mm: float, cn: float, ia_ratio: float) -> float:
     if rain_mm <= ia:
         return 0.0
     excess = rain_mm - ia
-    return excess**2 / (excess + s)
+    # excess * (excess / (excess + s)) == excess**2 / (excess + s), without squaring a
+    # huge number into an overflow.
+    return excess * (excess / (excess + s))

@@ -53,7 +53,13 @@ def test_the_abstraction_ratio_is_a_parameter() -> None:
     assert runoff_mm(250, 85, 0.05) > runoff_mm(250, 85, 0.2)
 
 
-@pytest.mark.parametrize("cn", [0, -5, 100.5, math.nan, math.inf])
+def test_huge_rain_does_not_overflow() -> None:
+    q = runoff_mm(1e200, 85, IA_RATIO)
+    assert math.isfinite(q)
+    assert q == pytest.approx(1e200, rel=1e-9)
+
+
+@pytest.mark.parametrize("cn", [0, -5, 100.5, math.nan, math.inf, 1e-306])
 def test_curve_number_outside_0_to_100_is_refused(cn: float) -> None:
     with pytest.raises(AreaParameterError, match="cn"):
         retention_mm(cn)

@@ -70,5 +70,13 @@ def test_base_score_uses_python_round_half_to_even() -> None:
     assert base_score(0.375, 1.0) == 38
 
 
+def test_float_noise_does_not_decide_an_exact_half() -> None:
+    # 0.7 + 0.3 * 0.3 is 0.7899999999999999 in binary, so 100 * 0.5 * multiplier comes out
+    # as 39.49999999999999 although the exact value is 39.5 (half-to-even: 40, medium).
+    multiplier = exposure_multiplier(0.3, CONFIG.exposure)
+    assert 100 * 0.5 * multiplier < 39.5
+    assert base_score(0.5, multiplier) == 40
+
+
 def test_base_score_is_an_int() -> None:
     assert isinstance(base_score(0.33, 0.85), int)

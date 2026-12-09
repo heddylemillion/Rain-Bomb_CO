@@ -26,6 +26,11 @@ def exposure_multiplier(exposure: float, config: Exposure) -> float:
     return config.base + config.gain * exposure
 
 
+# Decimal places kept before rounding to an integer. Binary floating point turns some
+# exact halves into 39.49999999999999; trimming that noise first lets round() see 39.5.
+_NOISE_DIGITS = 9
+
+
 def base_score(hazard_value: float, multiplier: float) -> int:
     """Score before the compound bonus. Python round(): exact halves go to the even integer."""
-    return round(100 * hazard_value * multiplier)
+    return round(round(100 * hazard_value * multiplier, _NOISE_DIGITS))
