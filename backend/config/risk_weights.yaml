@@ -1,0 +1,57 @@
+# Risk Engine parameters (Phase 1, rule-based). Method: docs/RISK_METHOD.md
+#
+# Every weight and threshold the engine uses lives here; none are hard-coded.
+# Changing ANY value below means a new engine_version (CLAUDE.md section 6):
+# bump it, then update the pinned values in tests/risk_engine/test_risk_config.py,
+# the golden scores in tests/risk_engine/test_risk_scorer.py and docs/RISK_METHOD.md.
+# The worker and API read this file once at start-up: restart them after editing.
+
+engine_version: "rules-1.0.0"
+
+# hazard = sum(weight * factor); the weights must add up to 1.
+weights:
+  runoff: 0.30
+  drainage: 0.25
+  tide: 0.20
+  canal: 0.15
+  lowland: 0.10
+
+scs_cn:
+  # Ia = ratio * S (standard SCS-CN value).
+  initial_abstraction_ratio: 0.2
+
+normalization:
+  # runoff factor = Q / runoff_norm_mm
+  runoff_norm_mm: 150
+  # tide factor = tide_max_next6h_m / tide_max_ref_m
+  # ASSUMPTION: placeholder until the pilot's tide station and datum are known.
+  tide_max_ref_m: 2.0
+
+# score = round(100 * hazard * (base + gain * exposure))
+exposure:
+  base: 0.7
+  gain: 0.3
+
+# Compound event: tide_pctile >= tide_pctile_min AND
+# rain_intensity / drain_capacity >= drainage_ratio_min  ->  score += bonus
+compound:
+  tide_pctile_min: 0.80
+  drainage_ratio_min: 1.0
+  bonus: 15
+
+# low: score < medium_min | medium: medium_min..high_min-1 | high: >= high_min
+tiers:
+  medium_min: 40
+  high_min: 70
+
+max_score: 100
+
+# Normalized (0-1) value a factor takes when its input is missing or rejected.
+# The input is then listed in components.missing_inputs.
+# ASSUMPTION: 0.5 chosen by the project owner (2026-12-09); with every feed down
+# both sample tambons score medium. Must be reviewed by a hydrologist before the pilot.
+fallbacks:
+  runoff: 0.5
+  drainage: 0.5
+  tide: 0.5
+  canal: 0.5
