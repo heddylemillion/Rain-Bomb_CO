@@ -1,1 +1,51 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-thai), "Noto Sans Thai", "Sarabun", "Thonburi", "Leelawadee UI", system-ui, sans-serif;
+}
+
+/* 18 px base text: easier to read for older users. Everything in rem scales with it. */
+html {
+  font-size: 112.5%;
+}
+
+body {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  /* Thai stacks vowel and tone marks above and below the line. */
+  line-height: 1.65;
+}
+
+/*
+ * MapLibre's controls are 24-29 px by default; tap targets must be at least 44 px.
+ * The extra .maplibregl-map makes these win over MapLibre's stylesheet, which loads later.
+ */
+.maplibregl-map .maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib-button {
+  width: 44px;
+  height: 44px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  min-height: 40px;
+  padding-right: 44px;
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  padding-right: 52px;
+}
+
+/*
+ * Text inside the map (the tambon labels, the gesture hint) uses the page font and size, not
+ * MapLibre's 12 px Helvetica. Doubled class: the same specificity as MapLibre's own rule would
+ * lose to it, because its stylesheet loads later.
+ */
+.maplibregl-map.maplibregl-map {
+  font: inherit;
+}

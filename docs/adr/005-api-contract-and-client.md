@@ -34,7 +34,7 @@ Phase 4 เปิด endpoint สาธารณะชุดแรก (areas, ri
 - `components` ของคะแนนมี type ใน OpenAPI และเปิดรับ key **ที่เพิ่มขึ้น** (`extra="allow"`) แต่ถ้า engine เวอร์ชันใหม่ลบหรือเปลี่ยนชื่อ key
   ต้องแก้ schema ใน commit เดียวกับที่เพิ่ม `engine_version` ไม่เช่นนั้น `/risk/{id}` ของคะแนนเก่าจะตอบ 500
   ส่วนรายการคะแนน (`/risk/latest`, `/status`) อ่านเฉพาะ key ที่จำเป็นอย่างทนทาน แถวที่ผิดรูปแถวเดียวจึงไม่ทำให้แผนที่ทั้งหน้าล่ม
-- base URL, การเรียกจาก browser (CORS หรือ Next rewrite) จะตัดสินใจใน Phase 5
+- base URL, การเรียกจาก browser (CORS หรือ Next rewrite) จะตัดสินใจใน Phase 5 (ตัดสินแล้วใน [ADR 006](006-frontend-data-and-map.md): Next rewrite)
 
 ## ทางเลือกที่ไม่เลือก
 

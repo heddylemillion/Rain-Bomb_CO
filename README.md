@@ -6,7 +6,7 @@ Web-App (PWA) แจ้งเตือนความเสี่ยงน้ำ
 - แผนงานทีละเฟส: [`docs/BUILD_PLAN.md`](docs/BUILD_PLAN.md)
 - สรุป endpoint: [`docs/API.md`](docs/API.md)
 
-สถานะตอนนี้คือ Phase 1: โครงของระบบรันได้ครบ 4 service และมี schema ฐานข้อมูลพร้อมข้อมูลตำบลสมมติ 2 แห่ง ยังไม่มีฟีเจอร์ให้ผู้ใช้
+สถานะตอนนี้คือ Phase 5: worker คำนวณคะแนนจากข้อมูลจำลอง, backend มี API สาธารณะ และหน้าเว็บมีแผนที่ความเสี่ยงกับหน้ารายละเอียดตำบล (ยังไม่มีการแจ้งเตือน)
 
 ## เริ่มใช้
 
@@ -47,7 +47,7 @@ docker compose down -v           # หยุดและลบข้อมูล
 | `db` | PostgreSQL 16 พร้อม PostGIS และ pgvector (เหตุผลอยู่ใน [ADR 001](docs/adr/001-postgres-image-postgis-pgvector.md)) |
 | `backend` | FastAPI: `/health` และ API สาธารณะ `/api/v1/...` (areas, risk, alerts, status) ดู [docs/API.md](docs/API.md) และ `/docs` |
 | `worker` | ดึงข้อมูลและคำนวณคะแนนทุกตำบลทุก `INGEST_INTERVAL_MINUTES` นาที (ดูหัวข้อ "worker" ด้านล่าง) |
-| `frontend` | dev server ของ Next.js |
+| `frontend` | dev server ของ Next.js: แผนที่ความเสี่ยง (`/`) และรายละเอียดตำบล (`/area/{id}`) ดูหัวข้อ "หน้าเว็บ (frontend)" ด้านล่าง |
 
 โค้ดใน `backend/` และ `frontend/` ถูก mount เข้า container แก้ไฟล์แล้ว `backend` และ `frontend` จะ reload เองภายในราว 2 วินาที ไม่ต้อง build ใหม่
 ส่วน `worker` ไม่ reload เอง แก้โค้ดของ worker แล้วให้ `docker compose restart worker`
@@ -144,10 +144,61 @@ uv run python -m app.workers.scheduler --once --scenario rain_bomb   # หนึ
 # Frontend
 cd frontend
 pnpm install
-pnpm dev                                    # http://localhost:3000
+pnpm dev                                    # http://localhost:3000 (เรียก backend ที่ localhost:8000)
 ```
 
 อย่ารัน service เดียวกันทั้งใน Docker และนอก Docker พร้อมกัน เพราะจะแย่งพอร์ตกัน
+
+## หน้าเว็บ (frontend)
+
+| หน้า | แสดงอะไร |
+|---|---|
+| `/` | แผนที่ (MapLibre) ระบายสีตำบลตาม tier พร้อมป้ายบนแต่ละตำบล และรายการการ์ดทุกตำบลใต้แผนที่ (ใช้ได้แม้แผนที่แสดงไม่ได้) |
+| `/area/{รหัสตำบล}` | คะแนน เวลาอัปเดต เหตุผลภาษาไทยจาก `components` และกราฟคะแนนย้อนหลัง 48 ชม. |
+
+- ทุกจุดที่มีคะแนนแสดงป้าย "ข้อมูลจำลอง" (`SimulatedBadge`) "ข้อมูลล่าช้า" และ "ข้อมูลไม่ครบ" (`StaleBadge`) บนการ์ดหรือแผนที่นั้นเอง
+  พร้อมเวลาคำนวณเป็นเวลากรุงเทพ ป้ายบนแผนที่ของตำบลที่เป็นข้อมูลจำลองมีป้าย "จำลอง" ของตัวเอง
+  และแถบเหนือแผนที่บอกว่าทั้งหน้าเป็นข้อมูลจำลอง หรือกี่ตำบลจากทั้งหมด (เมื่อมีตำบลจริงปนอยู่)
+- หน้าที่เปิดค้างไว้ดึงคะแนนใหม่ทุกนาที โดยเช็กก่อนว่าเชื่อมต่อ server ได้ (`/ping`) ถ้าเชื่อมต่อไม่ได้
+  จะคงคะแนนล่าสุดไว้บนหน้าพร้อมแถบ "เชื่อมต่อไม่ได้ ข้อมูลอาจไม่เป็นปัจจุบัน" แทนที่จะกลายเป็นหน้า error ของ browser
+- ข้อความทั้งหมดอยู่ใน `frontend/messages/th.json` เรียกผ่าน `t("key", {param})` จาก `lib/i18n.ts`
+  test จะ fail ถ้ามีอักษรไทยในไฟล์ `.ts`/`.tsx` (รวม comment) หรือใช้ key ที่ไม่มี
+- เหตุผลภาษาไทยมาจาก `lib/reasons.ts` ซึ่งอ่านค่าที่ Risk Engine เก็บไว้เท่านั้น ไม่คำนวณคะแนนเอง เกณฑ์การแสดงผลอยู่ใน `REASON_DISPLAY_THRESHOLDS`
+- วิธีดึงข้อมูล การ cache แผนที่ฐาน และเหตุผลของการตัดสินใจอยู่ใน [ADR 006](docs/adr/006-frontend-data-and-map.md)
+
+ตัวแปรของ frontend (`pnpm dev` บนเครื่องไม่อ่าน `.env` ที่ root ให้ตั้งใน shell หรือ `frontend/.env.local`)
+
+| ตัวแปร | ค่าเริ่มต้น | ความหมาย |
+|---|---|---|
+| `BACKEND_INTERNAL_URL` | `http://localhost:8000` | ที่อยู่ backend ที่ฝั่ง server ของ Next.js เรียก (ไม่ถูกส่งให้ browser) ใน docker compose เป็น `http://backend:8000` เสมอ |
+| `NEXT_PUBLIC_MAP_STYLE_URL` | OpenFreeMap "liberty" | style ของแผนที่ฐาน ถ้าโหลดไม่ได้หรือ MapLibre ไม่รับ แผนที่ใช้พื้นหลังสีเรียบ สีและป้ายของตำบลแสดงครบเสมอ แม้ tile ของแผนที่ฐานช้าหรือเสีย |
+
+browser เรียก `/api/v1/...` ที่ frontend เอง แล้ว Next.js ส่งต่อไปที่ `BACKEND_INTERNAL_URL` ค่าทั้งสองถูกอ่านตอนเริ่ม dev server
+แก้แล้วต้องเริ่ม `pnpm dev` ใหม่ (ใน Docker: `docker compose up -d frontend`)
+
+ถ้า backend บนเครื่องใช้พอร์ตอื่น เช่น 8010:
+
+```bash
+cd backend && uv run uvicorn app.main:app --port 8010
+cd frontend && BACKEND_INTERNAL_URL=http://localhost:8010 pnpm dev
+```
+
+### test แบบ end-to-end (Playwright)
+
+```bash
+cd frontend
+pnpm exec playwright install chromium   # ครั้งแรกครั้งเดียว
+pnpm test:e2e
+```
+
+- รันบนหน้าจอขนาดมือถือ (Pixel 7 และ iPhone 13 บน Chromium) ไม่ต้องมีฐานข้อมูล backend หรืออินเทอร์เน็ต
+  Playwright เปิด mock API (`e2e/mock-api.mjs` พอร์ต 3101) ที่เสิร์ฟ `e2e/fixtures.mts` และ Next.js dev พอร์ต 3100 ให้เอง
+- พอร์ต 3100 และ 3101 ต้องว่าง ส่วน `pnpm dev` ที่พอร์ต 3000 รันค้างไว้ได้ เพราะ e2e ใช้ build directory แยก (`.next-e2e`)
+- fixture มี type จาก OpenAPI ถ้าสัญญา API เปลี่ยน `pnpm typecheck` จะฟ้องให้แก้ fixture
+  มีตำบลจำลอง 3 ตำบลและตำบลข้อมูลจริง 1 ตำบล (ทดสอบว่าป้าย "ข้อมูลจำลอง" มาจากข้อมูล) และ style แผนที่ฐานที่เสียสามแบบ
+- test ตรวจว่าป้าย "ข้อมูลจำลอง" และ "ข้อมูลล่าช้า" มองเห็นชัดจริง (`expectClearlyVisible` ใน `e2e/helpers.ts`: อยู่ในจอทั้งหมด
+  ไม่มีอะไรบัง ทึบแสง และ contrast ≥ 4.5:1) และตรวจการทำงานเมื่อออฟไลน์ด้วยนาฬิกาจำลองของ Playwright (`e2e/refresh.spec.ts`)
+- ผลและ trace ของ test ที่ fail อยู่ใน `frontend/test-results/` (ดูด้วย `pnpm exec playwright show-trace <ไฟล์ trace.zip>`)
 
 ## ตรวจคุณภาพโค้ด
 
@@ -162,6 +213,7 @@ uv run pytest -q
 # Frontend
 cd frontend
 pnpm lint && pnpm typecheck && pnpm test
+pnpm test:e2e                       # end-to-end บนหน้าจอมือถือ (ต้องติดตั้ง Chromium ก่อน)
 ```
 
 หรือรันใน container ที่เปิดอยู่ โดยไม่ต้องติดตั้งอะไรบนเครื่อง
@@ -182,7 +234,7 @@ cd ../frontend && pnpm gen:api
 test ของ backend ต้องมี db ของ compose รันอยู่ (`docker compose up -d db`) เพราะทดสอบกับ PostgreSQL จริง
 test ใช้ฐานข้อมูลแยกชื่อ `<POSTGRES_DB>_test` และ `<POSTGRES_DB>_migration_test` ซึ่งถูกสร้างใหม่ทุกครั้งที่รัน ข้อมูลในฐานข้อมูลหลักจะไม่ถูกแตะ
 
-test ฝั่ง frontend ใช้ Vitest (`pnpm test`) ไม่ต้องมี backend รันอยู่ ส่วน Playwright จะเพิ่มเมื่อมีหน้าเว็บจริง
+test ฝั่ง frontend ใช้ Vitest (`pnpm test`) และ Playwright (`pnpm test:e2e` ดูหัวข้อ "หน้าเว็บ (frontend)") ทั้งคู่ไม่ต้องมี backend รันอยู่
 
 ## ตัวแปรใน `.env`
 
@@ -217,8 +269,11 @@ test ฝั่ง frontend ใช้ Vitest (`pnpm test`) ไม่ต้อง�
 │   ├── data/seed/         # ข้อมูลตั้งต้นของตำบล (ตอนนี้เป็นข้อมูลสมมติ)
 │   └── tests/
 ├── frontend/
-│   ├── app/               # หน้าเว็บ (App Router)
-│   ├── lib/               # api.ts (typed client), api-schema.d.ts + openapi.json (generate)
+│   ├── app/               # หน้าเว็บ (App Router): / และ area/[tambonId]/
+│   ├── components/        # RiskMap, RiskCard, SimulatedBadge, StaleBadge, ReasonList, ScoreHistoryChart
+│   ├── lib/               # api.ts (typed client), backend.ts, loaders.ts, reasons.ts, i18n.ts, format.ts
+│   │                      # api-schema.d.ts + openapi.json (generate)
+│   ├── e2e/               # Playwright: mock-api.mjs + fixtures.mts + *.spec.ts
 │   └── messages/th.json   # ข้อความ UI ภาษาไทยทั้งหมด
 ├── ml/                    # เฟส ML (ยังว่าง)
 └── sensors/               # เฟสเซนเซอร์ (ยังว่าง)

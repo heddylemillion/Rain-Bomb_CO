@@ -179,7 +179,13 @@ try {
 - ทุก method ตอบ type ที่ generate จาก OpenAPI และชื่อพารามิเตอร์ path/query ก็ตรวจกับ type ที่ generate เวลาเป็น ISO string ไม่แปลง
 - error จาก API (รวมถึงคำตอบ 200 ที่ไม่ใช่ JSON เช่นหน้า login ของ Wi-Fi สาธารณะ) เป็น `ApiError` (`status`, `detail`, `url`)
   ส่วนเครือข่ายล่มจะได้ error เดิมของ `fetch`
-- base URL ของแต่ละสภาพแวดล้อมจะกำหนดใน Phase 5
+- **base URL** ([ADR 006](adr/006-frontend-data-and-map.md)): Server Components ใช้ `serverApi()` ใน `lib/backend.ts`
+  ซึ่งเรียก `BACKEND_INTERNAL_URL` (server-only, ค่าเริ่มต้น `http://localhost:8000`, ใน docker compose คือ `http://backend:8000`)
+  โดยไม่ cache และมี timeout 8 วินาที ส่วน Client Components เรียก `/api/v1/...` บน origin ของ frontend ซึ่ง `next.config.ts` ส่งต่อไปที่ backend
+  ```ts
+  const api = createApiClient({ baseUrl: window.location.origin });  // ใน Client Component
+  ```
+- หน้าเว็บไม่ได้เรียก API ตรง ๆ แต่ผ่าน `lib/loaders.ts` ที่แปลง 404 และความผิดพลาดเป็นสถานะที่หน้าแสดงเป็นภาษาไทย
 
 **เมื่อเพิ่มหรือแก้ endpoint ต้อง generate ใหม่** ถ้าลืม test ของ backend จะ fail (ทั้งบนเครื่องและใน container ของ backend
 ซึ่ง mount `frontend/lib` แบบอ่านอย่างเดียวไว้ให้) และถ้าแก้ `openapi.json` แล้วไม่ `pnpm gen:api` test ของ frontend จะ fail:

@@ -103,6 +103,11 @@ services:
     environment:
       # Same reason as the backend: next.config.ts turns on polling when this is above 0.
       FRONTEND_WATCH_POLL_MS: ${FRONTEND_WATCH_POLL_MS:-1000}
+      # Server Components call the backend here, and next.config.ts forwards the browser's
+      # /api/v1/... requests to it (docs/adr/006-frontend-data-and-map.md).
+      BACKEND_INTERNAL_URL: http://backend:8000
+      # Empty: OpenFreeMap "liberty". Read when the dev server starts.
+      NEXT_PUBLIC_MAP_STYLE_URL: ${NEXT_PUBLIC_MAP_STYLE_URL:-}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     volumes:

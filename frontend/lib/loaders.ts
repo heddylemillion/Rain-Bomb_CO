@@ -1,0 +1,108 @@
+/**
+ * What each page needs from the API, with every failure turned into a state the page can
+ * explain in Thai instead of crashing (docs/adr/006-frontend-data-and-map.md). The pages pass
+ * the server-side client from lib/backend.ts; tests pass a fake one.
+ */
+
+import {
+  type ApiClient,
+  ApiError,
+  type AreaCollection,
+  type AreaDetail,
+  type RiskDetail,
+  type RiskHistory,
+  type RiskLatestResponse,
+} from "@/lib/api";
+
+/** Hours of history on the area page. */
+export const HISTORY_HOURS = 48;
+
+/** Area ids are int4 in the database; the API answers 422 outside 1..2147483647. */
+const MAX_AREA_ID = 2_147_483_647;
+
+export type Section<T> = { status: "ok"; data: T } | { status: "unavailable" };
+
+export type MapData =
+  | { status: "ok"; areas: AreaCollection; latest: RiskLatestResponse }
+  | { status: "unavailable" };
+
+export type RiskSection = Section<RiskDetail> | { status: "no_score" };
+
+export type AreaPageData =
+  | { status: "not_found" }
+  | { status: "unavailable" }
+  | { status: "ok"; area: AreaDetail; risk: RiskSection; history: Section<RiskHistory> };
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+function report(what: string, error: unknown): void {
+  // Server log only; the page shows a Thai message instead.
+  console.error(`[api] ${what} failed:`, error instanceof Error ? error.message : error);
+}
+
+/** The tambon code in /area/{id}, or null when it cannot be one. */
+export function parseAreaId(raw: string): number | null {
+  if (!/^\d{1,10}$/.test(raw)) return null;
+  const id = Number(raw);
+  return id >= 1 && id <= MAX_AREA_ID ? id : null;
+}
+
+/** Boundaries and latest scores for the map. Both are needed; either failing is "unavailable". */
+export async function loadMapData(api: Pick<ApiClient, "listAreas" | "getLatestRisk">): Promise<MapData> {
+  try {
+    const [areas, latest] = await Promise.all([api.listAreas(), api.getLatestRisk()]);
+    if (!Array.isArray(areas?.features) || !Array.isArray(latest?.items)) {
+      report("map data", "unexpected response shape");
+      return { status: "unavailable" };
+    }
+    return { status: "ok", areas, latest };
+  } catch (error) {
+    report("map data", error);
+    return { status: "unavailable" };
+  }
+}
+
+/**
+ * One area with its latest score and history. The area decides the page: unknown is
+ * "not_found", unreachable is "unavailable". The score and the history can each fail on
+ * their own without hiding the rest; a 404 on the score of a known area means "no score yet".
+ */
+export async function loadAreaPage(
+  api: Pick<ApiClient, "getArea" | "getRisk" | "getRiskHistory">,
+  areaId: number,
+  hours = HISTORY_HOURS,
+): Promise<AreaPageData> {
+  const [area, risk, history] = await Promise.allSettled([
+    api.getArea(areaId),
+    api.getRisk(areaId),
+    api.getRiskHistory(areaId, { hours }),
+  ]);
+
+  if (area.status === "rejected") {
+    if (isNotFound(area.reason)) return { status: "not_found" };
+    report(`area ${areaId}`, area.reason);
+    return { status: "unavailable" };
+  }
+
+  let riskSection: RiskSection;
+  if (risk.status === "fulfilled") {
+    riskSection = { status: "ok", data: risk.value };
+  } else if (isNotFound(risk.reason)) {
+    riskSection = { status: "no_score" };
+  } else {
+    report(`risk of area ${areaId}`, risk.reason);
+    riskSection = { status: "unavailable" };
+  }
+
+  let historySection: Section<RiskHistory>;
+  if (history.status === "fulfilled" && Array.isArray(history.value?.items)) {
+    historySection = { status: "ok", data: history.value };
+  } else {
+    if (history.status === "rejected") report(`history of area ${areaId}`, history.reason);
+    historySection = { status: "unavailable" };
+  }
+
+  return { status: "ok", area: area.value, risk: riskSection, history: historySection };
+}

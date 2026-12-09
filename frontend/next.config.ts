@@ -8,10 +8,23 @@ import type { NextConfig } from "next";
 const requestedPollMs = Number(process.env.FRONTEND_WATCH_POLL_MS) || 0;
 const watchPollMs = requestedPollMs > 0 ? Math.max(requestedPollMs, 100) : 0;
 
+// Where the backend is, seen from this server (server-only; never sent to browsers).
+// lib/backend.ts uses the same variable and default for Server Components. Rewrites are
+// read when the dev server starts or the app is built, so a production build bakes it in.
+const backendUrl = (process.env.BACKEND_INTERNAL_URL?.trim() || "http://localhost:8000").replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // The end-to-end tests run their own dev server in a separate directory, so they do not
+  // collide with a `pnpm dev` already running in this project (playwright.config.ts).
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   ...(watchPollMs > 0 ? { watchOptions: { pollIntervalMs: watchPollMs } } : {}),
+  // Client Components call same-origin /api/v1/...; this forwards them to the backend, so the
+  // browser needs no CORS and never learns the internal address.
+  async rewrites() {
+    return [{ source: "/api/v1/:path*", destination: `${backendUrl}/api/v1/:path*` }];
+  },
   turbopack: {
     rules: {
       "*.css": {
