@@ -1,4 +1,4 @@
-[project]
+git[project]
 name = "rainburst-backend"
 version = "0.1.0"
 description = "Rain Burst Early Warning: API and worker"
