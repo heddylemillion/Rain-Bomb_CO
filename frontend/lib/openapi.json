@@ -39,6 +39,24 @@
             "title": "Alert Id",
             "type": "integer"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
           "recorded": {
             "description": "An acknowledgement is stored for this device's subscription (now or earlier). False without a known subscription: remember it on the device.",
             "title": "Recorded",
@@ -46,6 +64,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "alert_id",
           "recorded",
           "acked_at"
@@ -70,6 +90,9 @@
           },
           "computed_at": {
             "description": "When that score was computed",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
             "format": "date-time",
             "title": "Computed At",
             "type": "string"
@@ -85,6 +108,10 @@
           },
           "is_simulated": {
             "description": "That score was built from simulated data",
+            "examples": [
+              true,
+              false
+            ],
             "title": "Is Simulated",
             "type": "boolean"
           },
@@ -130,6 +157,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "id",
           "area_id",
           "name_th",
@@ -138,8 +167,6 @@
           "created_at",
           "sent_at",
           "risk_score_id",
-          "computed_at",
-          "is_simulated",
           "is_stale",
           "actions_th"
         ],
@@ -153,6 +180,24 @@
             "title": "Checked At",
             "type": "string"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
           "items": {
             "description": "Newest first",
             "items": {
@@ -163,6 +208,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "checked_at",
           "items"
         ],
@@ -172,12 +219,30 @@
       "AreaCollection": {
         "description": "Every area as a GeoJSON FeatureCollection (ready for MapLibre).",
         "properties": {
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "features": {
             "items": {
               "$ref": "#/components/schemas/AreaFeature"
             },
             "title": "Features",
             "type": "array"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "type": {
             "const": "FeatureCollection",
@@ -186,6 +251,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "type",
           "features"
         ],
@@ -195,12 +262,29 @@
       "AreaDetail": {
         "description": "One area as a GeoJSON Feature, with its parameters.",
         "properties": {
+          "computed_at": {
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "geometry": {
             "$ref": "#/components/schemas/MultiPolygon"
           },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "properties": {
             "$ref": "#/components/schemas/AreaDetailProperties"
@@ -212,6 +296,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "type",
           "id",
           "geometry",
@@ -249,6 +335,14 @@
             "title": "Cn",
             "type": "number"
           },
+          "computed_at": {
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "district_th": {
             "title": "District Th",
             "type": "string"
@@ -270,6 +364,10 @@
           },
           "is_simulated": {
             "description": "Invented sample data, not a real tambon",
+            "examples": [
+              true,
+              false
+            ],
             "title": "Is Simulated",
             "type": "boolean"
           },
@@ -306,11 +404,12 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "area_id",
           "name_th",
           "district_th",
           "province_th",
-          "is_simulated",
           "cn",
           "soil_group",
           "elevation_pctile",
@@ -326,12 +425,29 @@
       "AreaFeature": {
         "description": "One area as a GeoJSON Feature.",
         "properties": {
+          "computed_at": {
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "geometry": {
             "$ref": "#/components/schemas/MultiPolygon"
           },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "properties": {
             "$ref": "#/components/schemas/AreaProperties"
@@ -343,6 +459,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "type",
           "id",
           "geometry",
@@ -358,12 +476,24 @@
             "title": "Area Id",
             "type": "integer"
           },
+          "computed_at": {
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "district_th": {
             "title": "District Th",
             "type": "string"
           },
           "is_simulated": {
             "description": "Invented sample data, not a real tambon",
+            "examples": [
+              true,
+              false
+            ],
             "title": "Is Simulated",
             "type": "boolean"
           },
@@ -377,11 +507,12 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "area_id",
           "name_th",
           "district_th",
-          "province_th",
-          "is_simulated"
+          "province_th"
         ],
         "title": "AreaProperties",
         "type": "object"
@@ -393,17 +524,23 @@
             "title": "Area Id",
             "type": "integer"
           },
-          "is_simulated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
             ],
-            "description": "Latest score is simulated; null if none",
-            "title": "Is Simulated"
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "Latest score is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "is_stale": {
             "description": "Show 'ข้อมูลล่าช้า' (same rule as /risk): no score, the latest score is older than STALE_THRESHOLD_MINUTES, or some of its inputs were stale",
@@ -459,11 +596,12 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "area_id",
           "name_th",
           "latest_computed_at",
           "is_stale",
-          "is_simulated",
           "stale_inputs",
           "missing_inputs"
         ],
@@ -599,6 +737,9 @@
           "status": {
             "const": "ok",
             "default": "ok",
+            "examples": [
+              "ok"
+            ],
             "title": "Status",
             "type": "string"
           }
@@ -739,19 +880,47 @@
         "properties": {
           "area_ids": {
             "description": "The tambons now followed, in ascending order",
+            "examples": [
+              [
+                990101
+              ]
+            ],
             "items": {
               "type": "integer"
             },
             "title": "Area Ids",
             "type": "array"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "created": {
             "description": "False when an existing subscription was updated",
+            "examples": [
+              true
+            ],
             "title": "Created",
+            "type": "boolean"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
             "type": "boolean"
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "area_ids",
           "created"
         ],
@@ -760,14 +929,37 @@
       },
       "PushTestResponse": {
         "properties": {
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
           "sent_at": {
             "description": "When the push service accepted the test push",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
             "format": "date-time",
             "title": "Sent At",
             "type": "string"
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "sent_at"
         ],
         "title": "PushTestResponse",
@@ -775,13 +967,36 @@
       },
       "PushUnsubscribeResponse": {
         "properties": {
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "deleted": {
             "description": "False when there was no such subscription",
+            "examples": [
+              true
+            ],
             "title": "Deleted",
+            "type": "boolean"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
             "type": "boolean"
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "deleted"
         ],
         "title": "PushUnsubscribeResponse",
@@ -953,6 +1168,10 @@
             "type": "boolean"
           },
           "computed_at": {
+            "description": "When the Risk Engine computed this score",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
             "format": "date-time",
             "title": "Computed At",
             "type": "string"
@@ -968,6 +1187,10 @@
           },
           "is_simulated": {
             "description": "Built from simulated data: show 'ข้อมูลจำลอง'",
+            "examples": [
+              true,
+              false
+            ],
             "title": "Is Simulated",
             "type": "boolean"
           },
@@ -1017,14 +1240,14 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "area_id",
           "name_th",
           "score",
           "tier",
-          "computed_at",
           "valid_for",
           "compound_flag",
-          "is_simulated",
           "is_stale",
           "stale_inputs",
           "missing_inputs",
@@ -1042,9 +1265,27 @@
             "title": "Area Id",
             "type": "integer"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "hours": {
             "title": "Hours",
             "type": "integer"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "items": {
             "items": {
@@ -1065,6 +1306,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "area_id",
           "hours",
           "since",
@@ -1082,6 +1325,10 @@
             "type": "boolean"
           },
           "computed_at": {
+            "description": "When the Risk Engine computed this historical score",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
             "format": "date-time",
             "title": "Computed At",
             "type": "string"
@@ -1091,6 +1338,10 @@
             "type": "string"
           },
           "is_simulated": {
+            "examples": [
+              true,
+              false
+            ],
             "title": "Is Simulated",
             "type": "boolean"
           },
@@ -1131,11 +1382,11 @@
         },
         "required": [
           "computed_at",
+          "is_simulated",
           "valid_for",
           "score",
           "tier",
           "compound_flag",
-          "is_simulated",
           "engine_version",
           "stale_inputs",
           "missing_inputs"
@@ -1159,6 +1410,24 @@
             "title": "Checked At",
             "type": "string"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/RiskSummary"
@@ -1172,6 +1441,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "checked_at",
           "stale_threshold_minutes",
           "items",
@@ -1193,6 +1464,10 @@
             "type": "boolean"
           },
           "computed_at": {
+            "description": "When the Risk Engine computed this score",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
             "format": "date-time",
             "title": "Computed At",
             "type": "string"
@@ -1203,6 +1478,10 @@
           },
           "is_simulated": {
             "description": "Built from simulated data: show 'ข้อมูลจำลอง'",
+            "examples": [
+              true,
+              false
+            ],
             "title": "Is Simulated",
             "type": "boolean"
           },
@@ -1252,14 +1531,14 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "area_id",
           "name_th",
           "score",
           "tier",
-          "computed_at",
           "valid_for",
           "compound_flag",
-          "is_simulated",
           "is_stale",
           "stale_inputs",
           "missing_inputs",
@@ -1271,6 +1550,15 @@
       "SourceStatus": {
         "description": "Freshness of one data source.",
         "properties": {
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "configured": {
             "description": "Written by an adapter in INGEST_ADAPTERS under MOCK_SCENARIO (the mock writes mock_<scenario> during a drill)",
             "title": "Configured",
@@ -1289,16 +1577,13 @@
             "title": "Forecast Is Stale"
           },
           "is_simulated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
+            "description": "The source has stored simulated data",
+            "examples": [
+              true,
+              false
             ],
-            "description": "The source has stored simulated data; null when it has no data",
-            "title": "Is Simulated"
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "is_stale": {
             "description": "No data at all, or any kind of data it provides (observed or forecast) is stale",
@@ -1350,14 +1635,15 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "source",
           "configured",
           "latest_observed_at",
           "latest_forecast_issued_at",
           "observed_is_stale",
           "forecast_is_stale",
-          "is_stale",
-          "is_simulated"
+          "is_stale"
         ],
         "title": "SourceStatus",
         "type": "object"
@@ -1377,6 +1663,24 @@
             "title": "Checked At",
             "type": "string"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/SourceStatus"
@@ -1390,6 +1694,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "checked_at",
           "stale_threshold_minutes",
           "sources",
@@ -1459,13 +1765,36 @@
       },
       "VapidPublicKey": {
         "properties": {
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
           "public_key": {
             "description": "The applicationServerKey for PushManager.subscribe(): base64url, 65-byte uncompressed P-256 point",
+            "examples": [
+              "BNXkhwwHDiDEdH3DLSg8C5Agq1zElIvPDXTodZnJW4epEa7scO7TPs3ctVCT0WV05IOZSxOG2dnDSAjI02tML6Q"
+            ],
             "title": "Public Key",
             "type": "string"
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "public_key"
         ],
         "title": "VapidPublicKey",
@@ -1964,7 +2293,7 @@
     },
     "/api/v1/risk/{area_id}/history": {
       "get": {
-        "description": "Every score of an area computed in the last `hours` hours, oldest first.",
+        "description": "Scores in a time window, oldest first. `since` overrides `hours`; future `until` is\ncapped at the current time. When the window exceeds `limit`, the newest records are kept.",
         "operationId": "get_risk_history",
         "parameters": [
           {
@@ -1991,6 +2320,58 @@
               "maximum": 720,
               "minimum": 1,
               "title": "Hours",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Inclusive UTC start time; overrides hours",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive UTC start time; overrides hours",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "Inclusive UTC end time",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive UTC end time",
+              "title": "Until"
+            }
+          },
+          {
+            "description": "Maximum number of score records",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "description": "Maximum number of score records",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
               "type": "integer"
             }
           }
@@ -2071,7 +2452,7 @@
             "description": "Successful Response"
           }
         },
-        "summary": "Health",
+        "summary": "Check API liveness",
         "tags": [
           "health"
         ]

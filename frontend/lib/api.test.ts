@@ -90,7 +90,15 @@ describe("write requests", () => {
   }
 
   it("acknowledges an alert with this device's endpoint", async () => {
-    const { client, call } = setup(jsonResponse({ alert_id: 12, recorded: true, acked_at: null }));
+    const { client, call } = setup(
+      jsonResponse({
+        alert_id: 12,
+        recorded: true,
+        acked_at: null,
+        computed_at: "2026-12-09T10:07:00Z",
+        is_simulated: true,
+      }),
+    );
     await client.ackAlert(12, { endpoint: SUBSCRIPTION.endpoint });
     expect(sent(call())).toEqual({
       method: "POST",
@@ -108,10 +116,19 @@ describe("write requests", () => {
   });
 
   it("subscribes with the subscription and the tambons", async () => {
-    const { client, call } = setup(jsonResponse({ area_ids: [990101], created: true }));
+    const { client, call } = setup(
+      jsonResponse({
+        area_ids: [990101],
+        created: true,
+        computed_at: "2026-12-09T10:07:00Z",
+        is_simulated: false,
+      }),
+    );
     await expect(client.subscribePush(SUBSCRIPTION)).resolves.toEqual({
       area_ids: [990101],
       created: true,
+      computed_at: "2026-12-09T10:07:00Z",
+      is_simulated: false,
     });
     expect(sent(call())).toMatchObject({
       method: "POST",
@@ -122,7 +139,13 @@ describe("write requests", () => {
   });
 
   it("unsubscribes with DELETE and a body", async () => {
-    const { client, call } = setup(jsonResponse({ deleted: true }));
+    const { client, call } = setup(
+      jsonResponse({
+        deleted: true,
+        computed_at: "2026-12-09T10:07:00Z",
+        is_simulated: false,
+      }),
+    );
     await client.unsubscribePush({ endpoint: SUBSCRIPTION.endpoint });
     expect(sent(call())).toMatchObject({
       method: "DELETE",
@@ -132,7 +155,13 @@ describe("write requests", () => {
   });
 
   it("asks for a test push", async () => {
-    const { client, call } = setup(jsonResponse({ sent_at: "2026-12-09T10:07:00Z" }));
+    const { client, call } = setup(
+      jsonResponse({
+        sent_at: "2026-12-09T10:07:00Z",
+        computed_at: "2026-12-09T10:07:00Z",
+        is_simulated: false,
+      }),
+    );
     await client.sendTestPush({ endpoint: SUBSCRIPTION.endpoint });
     expect(sent(call())).toMatchObject({
       method: "POST",
@@ -242,7 +271,12 @@ describe("request options", () => {
   });
 
   it("returns the parsed body", async () => {
-    const body = { checked_at: "2026-12-09T10:07:00Z", items: [] };
+    const body = {
+      checked_at: "2026-12-09T10:07:00Z",
+      computed_at: "2026-12-09T10:07:00Z",
+      is_simulated: false,
+      items: [],
+    };
     const { client } = setup(jsonResponse(body));
     await expect(client.getActiveAlerts()).resolves.toEqual(body);
   });

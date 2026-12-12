@@ -50,7 +50,12 @@ def _iso(moment: datetime) -> str:
 
 def test_no_alerts_gives_an_empty_list(client: TestClient, seeded: Session) -> None:
     body = _get(client, "/api/v1/alerts/active")
-    assert body == {"checked_at": _iso(API_NOW), "items": []}
+    assert body == {
+        "checked_at": _iso(API_NOW),
+        "computed_at": _iso(API_NOW),
+        "is_simulated": False,
+        "items": [],
+    }
 
 
 def test_only_sent_alerts_are_active_newest_first(client: TestClient, seeded: Session) -> None:
@@ -60,7 +65,10 @@ def test_only_sent_alerts_are_active_newest_first(client: TestClient, seeded: Se
     newer = _alert(seeded, scores[990102], "sent", API_NOW - timedelta(minutes=2), tier="medium")
     for status in ("pending_review", "cancelled", "expired"):
         _alert(seeded, scores[990101], status, None)
-    items = _get(client, "/api/v1/alerts/active")["items"]
+    body = _get(client, "/api/v1/alerts/active")
+    items = body["items"]
+    assert body["computed_at"] == _iso(at)
+    assert body["is_simulated"] is True
     assert [item["id"] for item in items] == [newer.id, older.id]
     first = items[0]
     assert first["area_id"] == 990102

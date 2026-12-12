@@ -59,12 +59,16 @@ def get_status(
             SourceStatus(
                 source=name,
                 configured=name in configured,
+                computed_at=max(
+                    (moment for moment in (observed, issued) if moment is not None),
+                    default=now.astimezone(UTC),
+                ),
                 latest_observed_at=observed,
                 latest_forecast_issued_at=issued,
                 observed_is_stale=observed_stale,
                 forecast_is_stale=forecast_stale,
                 is_stale=not kinds or any(kinds),
-                is_simulated=row[3] if row is not None else None,
+                is_simulated=bool(row[3]) if row is not None else False,
             )
         )
 
@@ -80,10 +84,11 @@ def get_status(
         AreaStatus(
             area_id=area_id,
             name_th=name_th,
+            computed_at=_utc(score.computed_at) if score is not None else now.astimezone(UTC),
             latest_computed_at=_utc(score.computed_at) if score is not None else None,
             # Same rule as /risk (app/services/risk_view.py); no score at all is stale too.
             is_stale=score is None or risk_view.is_stale(score, now, threshold),
-            is_simulated=score.is_simulated if score is not None else None,
+            is_simulated=score.is_simulated if score is not None else False,
             stale_inputs=risk_view.stale_inputs(score.components) if score is not None else None,
             missing_inputs=(
                 risk_view.missing_inputs(score.components) if score is not None else None
@@ -91,9 +96,15 @@ def get_status(
         )
         for area_id, name_th, score in rows
     ]
+    status_items = [*sources, *areas]
     return StatusResponse(
         checked_at=now,
         stale_threshold_minutes=settings.stale_threshold_minutes,
+        computed_at=max(
+            (item.computed_at for item in status_items),
+            default=now.astimezone(UTC),
+        ),
+        is_simulated=any(item.is_simulated for item in status_items),
         sources=sources,
         areas=areas,
     )

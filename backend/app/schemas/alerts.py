@@ -5,8 +5,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.common import ResponseMeta
 
-class ActiveAlert(BaseModel):
+
+class ActiveAlert(ResponseMeta):
     """A warning that has been sent and not yet withdrawn."""
 
     id: int
@@ -17,15 +19,19 @@ class ActiveAlert(BaseModel):
     created_at: datetime
     sent_at: datetime | None
     risk_score_id: int = Field(description="The score the alert was raised on")
-    computed_at: datetime = Field(description="When that score was computed")
-    is_simulated: bool = Field(description="That score was built from simulated data")
+    computed_at: datetime = Field(
+        description="When that score was computed", examples=["2026-12-12T08:30:00Z"]
+    )
+    is_simulated: bool = Field(
+        description="That score was built from simulated data", examples=[True, False]
+    )
     is_stale: bool = Field(description="That score is stale (same rule as /risk)")
     actions_th: list[str] = Field(
         description="Preparation checklist for this tier, from the reviewed action templates"
     )
 
 
-class ActiveAlerts(BaseModel):
+class ActiveAlerts(ResponseMeta):
     checked_at: datetime
     items: list[ActiveAlert] = Field(description="Newest first")
 
@@ -39,7 +45,7 @@ class AckRequest(BaseModel):
     )
 
 
-class AckResponse(BaseModel):
+class AckResponse(ResponseMeta):
     alert_id: int
     recorded: bool = Field(
         description="An acknowledgement is stored for this device's subscription (now or "

@@ -188,8 +188,12 @@ export function createApiClient(options: ApiClientOptions) {
     getRisk: (areaId: number, init?: RequestInit) =>
       get("/api/v1/risk/{area_id}", { path: { area_id: areaId } }, init),
 
-    /** An area's scores over the last `hours` hours (1-720, default 48), oldest first. */
-    getRiskHistory: (areaId: number, query: { hours?: number } = {}, init?: RequestInit) =>
+    /** An area's scores over a bounded time window, oldest first (newest items win the limit). */
+    getRiskHistory: (
+      areaId: number,
+      query: { hours?: number; since?: string; until?: string; limit?: number } = {},
+      init?: RequestInit,
+    ) =>
       get("/api/v1/risk/{area_id}/history", { path: { area_id: areaId }, query }, init),
 
     /** Alerts currently in force, newest first, optionally for one area. */

@@ -51,7 +51,12 @@ def test_the_public_key_is_served_when_push_is_configured(client: TestClient) ->
     app.dependency_overrides[get_vapid_keys] = lambda: keys
     response = client.get("/api/v1/push/vapid-public-key")
     assert response.status_code == 200
-    assert response.json() == {"public_key": public}
+    body = response.json()
+    assert body == {
+        "public_key": public,
+        "computed_at": "2026-12-09T10:07:00Z",
+        "is_simulated": False,
+    }
     assert private not in response.text
 
 
@@ -73,7 +78,12 @@ def test_subscribing_stores_the_endpoint_keys_and_areas(
         "/api/v1/push/subscribe", json=body(area_ids=[990102, 990101, 990102], expirationTime=None)
     )
     assert response.status_code == 200, response.text
-    assert response.json() == {"area_ids": [990101, 990102], "created": True}
+    assert response.json() == {
+        "area_ids": [990101, 990102],
+        "created": True,
+        "computed_at": "2026-12-09T10:07:00Z",
+        "is_simulated": False,
+    }
     (row,) = subscriptions(seeded)
     assert (row.endpoint, row.p256dh, row.auth) == (endpoint("phone"), P256DH, AUTH)
     assert row.area_ids == [990101, 990102]
@@ -85,7 +95,12 @@ def test_subscribing_again_updates_the_same_subscription(
 ) -> None:
     client.post("/api/v1/push/subscribe", json=body(area_ids=[990101]))
     response = client.post("/api/v1/push/subscribe", json=body(area_ids=[990102]))
-    assert response.json() == {"area_ids": [990102], "created": False}
+    assert response.json() == {
+        "area_ids": [990102],
+        "created": False,
+        "computed_at": "2026-12-09T10:07:00Z",
+        "is_simulated": False,
+    }
     (row,) = subscriptions(seeded)
     assert row.area_ids == [990102]
 
@@ -123,10 +138,18 @@ def test_unsubscribing_deletes_the_subscription_and_is_idempotent(
         "DELETE", "/api/v1/push/subscribe", json={"endpoint": endpoint("phone")}
     )
     assert response.status_code == 200
-    assert response.json() == {"deleted": True}
+    assert response.json() == {
+        "deleted": True,
+        "computed_at": "2026-12-09T10:07:00Z",
+        "is_simulated": False,
+    }
     assert subscriptions(seeded) == []
     again = client.request("DELETE", "/api/v1/push/subscribe", json={"endpoint": endpoint("phone")})
-    assert again.json() == {"deleted": False}
+    assert again.json() == {
+        "deleted": False,
+        "computed_at": "2026-12-09T10:07:00Z",
+        "is_simulated": False,
+    }
 
 
 # --- test notification ---------------------------------------------------------------------------
@@ -139,7 +162,11 @@ def test_a_test_push_goes_to_that_subscription_only(
     add_subscription(seeded, "other", [990101])
     response = client.post("/api/v1/push/test", json={"endpoint": endpoint("phone")})
     assert response.status_code == 200, response.text
-    assert response.json() == {"sent_at": "2026-12-09T10:07:00Z"}
+    assert response.json() == {
+        "sent_at": "2026-12-09T10:07:00Z",
+        "computed_at": "2026-12-09T10:07:00Z",
+        "is_simulated": False,
+    }
     (push,) = sender.calls
     assert push.endpoint == endpoint("phone")
     assert push.payload["type"] == "test"

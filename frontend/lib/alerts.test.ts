@@ -110,14 +110,26 @@ function setup({
   endpoint = ENDPOINT as string | null,
   storage = memoryStore(),
 } = {}) {
-  const response: ActiveAlerts = { checked_at: "2026-12-09T10:07:00Z", items };
+  const response: ActiveAlerts = {
+    checked_at: "2026-12-09T10:07:00Z",
+    computed_at: items.length
+      ? items.reduce((latest, item) => (item.computed_at > latest ? item.computed_at : latest), items[0].computed_at)
+      : "2026-12-09T10:07:00Z",
+    is_simulated: items.some((item) => item.is_simulated),
+    items,
+  };
   const api = {
     getActiveAlerts: vi.fn(async () => response),
-    ackAlert: vi.fn(async (id: number, body: { endpoint?: string | null } = {}) => ({
-      alert_id: id,
-      recorded: Boolean(body.endpoint),
-      acked_at: body.endpoint ? "2026-12-09T10:08:00Z" : null,
-    })),
+    ackAlert: vi.fn(async (id: number, body: { endpoint?: string | null } = {}) => {
+      const source = items.find((item) => item.id === id);
+      return {
+        alert_id: id,
+        recorded: Boolean(body.endpoint),
+        acked_at: body.endpoint ? "2026-12-09T10:08:00Z" : null,
+        computed_at: source?.computed_at ?? "2026-12-09T10:07:00Z",
+        is_simulated: source?.is_simulated ?? false,
+      };
+    }),
   };
   const store = createAlertStore({ api, storage, endpoint: async () => endpoint });
   return { store, api, storage, response };

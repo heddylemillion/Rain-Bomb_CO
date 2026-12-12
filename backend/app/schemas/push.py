@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.common import ResponseMeta
 from app.services.alerts.subscriptions import MAX_ENDPOINT_LENGTH, check_keys
 
 # area.id is a 4-byte integer column.
@@ -21,10 +22,13 @@ Endpoint = Annotated[
 MAX_AREAS = 50
 
 
-class VapidPublicKey(BaseModel):
+class VapidPublicKey(ResponseMeta):
     public_key: str = Field(
         description="The applicationServerKey for PushManager.subscribe(): base64url, "
-        "65-byte uncompressed P-256 point"
+        "65-byte uncompressed P-256 point",
+        examples=[
+            "BNXkhwwHDiDEdH3DLSg8C5Agq1zElIvPDXTodZnJW4epEa7scO7TPs3ctVCT0WV05IOZSxOG2dnDSAjI02tML6Q"
+        ],
     )
 
 
@@ -50,18 +54,27 @@ class PushSubscribeRequest(BaseModel):
     )
 
 
-class PushSubscribeResponse(BaseModel):
-    area_ids: list[int] = Field(description="The tambons now followed, in ascending order")
-    created: bool = Field(description="False when an existing subscription was updated")
+class PushSubscribeResponse(ResponseMeta):
+    area_ids: list[int] = Field(
+        description="The tambons now followed, in ascending order", examples=[[990101]]
+    )
+    created: bool = Field(
+        description="False when an existing subscription was updated", examples=[True]
+    )
 
 
 class PushEndpointRequest(BaseModel):
     endpoint: Endpoint
 
 
-class PushUnsubscribeResponse(BaseModel):
-    deleted: bool = Field(description="False when there was no such subscription")
+class PushUnsubscribeResponse(ResponseMeta):
+    deleted: bool = Field(
+        description="False when there was no such subscription", examples=[True]
+    )
 
 
-class PushTestResponse(BaseModel):
-    sent_at: datetime = Field(description="When the push service accepted the test push")
+class PushTestResponse(ResponseMeta):
+    sent_at: datetime = Field(
+        description="When the push service accepted the test push",
+        examples=["2026-12-12T08:30:00Z"],
+    )

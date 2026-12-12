@@ -56,8 +56,11 @@ const AREAS: AreaDetail[] = [
   {
     type: "Feature",
     id: 990101,
+    computed_at: NOW,
+    is_simulated: true,
     geometry: square(100.6, 13.2),
     properties: {
+      computed_at: NOW,
       area_id: 990101,
       name_th: "ตำบลสมมติหนึ่ง",
       district_th: "อำเภอสมมติ",
@@ -76,8 +79,11 @@ const AREAS: AreaDetail[] = [
   {
     type: "Feature",
     id: 990102,
+    computed_at: NOW,
+    is_simulated: true,
     geometry: square(100.63, 13.2),
     properties: {
+      computed_at: NOW,
       area_id: 990102,
       name_th: "ตำบลสมมติสอง",
       district_th: "อำเภอสมมติ",
@@ -96,8 +102,11 @@ const AREAS: AreaDetail[] = [
   {
     type: "Feature",
     id: 990103,
+    computed_at: NOW,
+    is_simulated: true,
     geometry: square(100.6, 13.17),
     properties: {
+      computed_at: NOW,
       area_id: 990103,
       name_th: "ตำบลสมมติสาม",
       district_th: "อำเภอสมมติ",
@@ -116,8 +125,11 @@ const AREAS: AreaDetail[] = [
   {
     type: "Feature",
     id: 990104,
+    computed_at: NOW,
+    is_simulated: false,
     geometry: square(100.63, 13.17),
     properties: {
+      computed_at: NOW,
       area_id: 990104,
       name_th: "ตำบลทดสอบข้อมูลจริง",
       district_th: "อำเภอสมมติ",
@@ -137,11 +149,16 @@ const AREAS: AreaDetail[] = [
 
 export const AREA_COLLECTION: AreaCollection = {
   type: "FeatureCollection",
-  features: AREAS.map(({ type, id, geometry, properties }) => ({
+  computed_at: NOW,
+  is_simulated: AREAS.some((area) => area.is_simulated),
+  features: AREAS.map(({ type, id, geometry, properties, computed_at }) => ({
     type,
     id,
+    computed_at,
+    is_simulated: properties.is_simulated,
     geometry,
     properties: {
+      computed_at: properties.computed_at,
       area_id: properties.area_id,
       name_th: properties.name_th,
       district_th: properties.district_th,
@@ -340,6 +357,8 @@ const LOW_REAL: RiskSummary = {
 export const RISK_LATEST: RiskLatestResponse = {
   checked_at: NOW,
   stale_threshold_minutes: 90,
+  computed_at: COMPUTED_AT,
+  is_simulated: true,
   items: [HIGH, MEDIUM, LOW_REAL],
   areas_without_score: [990103],
 };
@@ -387,6 +406,8 @@ function hourly(
 function history(areaId: number, items: RiskHistoryItem[]): RiskHistory {
   return {
     area_id: areaId,
+    computed_at: items.length ? items[items.length - 1].computed_at : NOW,
+    is_simulated: items.some((item) => item.is_simulated),
     hours: 48,
     since: new Date(Date.parse(NOW) - 48 * HOUR).toISOString(),
     until: NOW,
@@ -460,10 +481,17 @@ export const ADVANCE_ALERT: ActiveAlert = {
 /** The alerts the scores above would have raised: urgent 990101 and advance 990102. */
 export const ACTIVE_ALERTS: ActiveAlerts = {
   checked_at: NOW,
+  computed_at: COMPUTED_AT,
+  is_simulated: true,
   items: [URGENT_ALERT, ADVANCE_ALERT],
 };
 
-export const NO_ACTIVE_ALERTS: ActiveAlerts = { checked_at: NOW, items: [] };
+export const NO_ACTIVE_ALERTS: ActiveAlerts = {
+  checked_at: NOW,
+  computed_at: NOW,
+  is_simulated: false,
+  items: [],
+};
 
 /** A real-looking VAPID public key (65-byte P-256 point, base64url). */
 export const E2E_VAPID_PUBLIC_KEY =

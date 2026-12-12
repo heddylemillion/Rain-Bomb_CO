@@ -71,7 +71,12 @@ def list_active_alerts(
         )
         for alert, name_th, score in db.execute(query).all()
     ]
-    return ActiveAlerts(checked_at=now, items=items)
+    return ActiveAlerts(
+        checked_at=now,
+        computed_at=max((item.computed_at for item in items), default=now.astimezone(UTC)),
+        is_simulated=any(item.is_simulated for item in items),
+        items=items,
+    )
 
 
 @router.post(
@@ -90,9 +95,14 @@ def ack_alert(
     its endpoint). Safe to repeat. Without a known subscription nothing is stored
     (`recorded` false): the page remembers the acknowledgement on the device. 404 when the
     alert does not exist or is no longer in force (hide it then)."""
-    status = db.scalar(select(Alert.status).where(Alert.id == alert_id))
-    if status != "sent":
+    alert_data = db.execute(
+        select(Alert.status, RiskScore.computed_at, RiskScore.is_simulated)
+        .join(RiskScore, RiskScore.id == Alert.risk_score_id)
+        .where(Alert.id == alert_id)
+    ).one_or_none()
+    if alert_data is None or alert_data.status != "sent":
         raise HTTPException(status_code=404, detail=f"alert {alert_id} is not active")
+    _, score_computed_at, score_is_simulated = alert_data
     endpoint = request.endpoint if request is not None else None
     subscription_id = (
         db.scalar(select(PushSubscription.id).where(PushSubscription.endpoint == endpoint))
@@ -100,7 +110,13 @@ def ack_alert(
         else None
     )
     if subscription_id is None:
-        return AckResponse(alert_id=alert_id, recorded=False, acked_at=None)
+        return AckResponse(
+            alert_id=alert_id,
+            recorded=False,
+            acked_at=None,
+            computed_at=score_computed_at.astimezone(UTC),
+            is_simulated=score_is_simulated,
+        )
     db.execute(
         insert(AlertAck)
         .values(alert_id=alert_id, subscription_id=subscription_id, acked_at=now)
@@ -116,4 +132,6 @@ def ack_alert(
         alert_id=alert_id,
         recorded=True,
         acked_at=acked_at.astimezone(UTC) if acked_at is not None else None,
+        computed_at=score_computed_at.astimezone(UTC),
+        is_simulated=score_is_simulated,
     )

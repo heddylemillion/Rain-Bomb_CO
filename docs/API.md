@@ -7,6 +7,15 @@
 
 ไม่มี endpoint ไหนต้องล็อกอิน (กฎเหล็กข้อ 8: ไม่เก็บชื่อหรือเบอร์โทร)
 
+response JSON ทุก endpoint ยกเว้น `/health` สืบทอด metadata จาก `ResponseMeta`: `computed_at` เป็น UTC ISO 8601 และ
+`is_simulated` เป็น boolean สำหรับ collection ใช้เวลา `computed_at` ล่าสุดในรายการ และเป็นข้อมูลจำลองเมื่อมีรายการใดรายการหนึ่ง
+เป็นข้อมูลจำลอง สำหรับคะแนนความเสี่ยงและการเตือน `computed_at` มาจาก `risk_score.computed_at` ไม่ใช่เวลาที่เรียก API
+เมื่อ collection ว่าง หรือรายการสถานะไม่มีข้อมูลอ้างอิง `computed_at` ใช้เวลาตรวจสอบ response; ฟิลด์เฉพาะเช่น
+`latest_computed_at` ยังคงเป็น `null` เพื่อบอกว่าไม่มีคะแนนจริง
+
+ข้อมูลพื้นที่อ้างอิงใช้เวลาสร้าง response เพราะไม่มีเวลา compute ในตาราง `area` โดย GeoJSON ใส่ metadata ทั้งที่ root,
+แต่ละ feature และ `properties` ส่วน push endpoints ใช้เวลารับคำขอและ `is_simulated: false` เพราะไม่มี observation เป็น input
+
 อ่านอย่างเดียว (`GET`)
 
 | Path | ใช้ทำอะไร | Response schema | Client |
@@ -37,7 +46,9 @@
 ## ข้อมูลจำลองและข้อมูลล่าช้า (กฎเหล็กข้อ 2 และ 3)
 
 ทุกรายการที่มีตัวเลขความเสี่ยง (`RiskSummary`, `RiskDetail`, `RiskHistoryItem`, `ActiveAlert`) มี `computed_at` และ `is_simulated` เสมอ
-ส่วนตำบล (`/areas`) เป็นข้อมูลตั้งต้น ไม่มีการคำนวณ จึงมีแค่ `is_simulated`
+ข้อมูลความเสี่ยงใช้เวลาจากคะแนนจริงที่เก็บไว้ ส่วน collection ระบุ metadata ที่ root ด้วย โดยรวมจากรายการ
+(ถ้าไม่มีรายการจะใช้เวลาตรวจสอบ response และ `is_simulated: false`) ส่วนข้อมูลพื้นที่อ้างอิงมี metadata ทั้งที่ root,
+แต่ละ GeoJSON feature และ `properties`; `computed_at` เป็นเวลาสร้าง response เนื่องจากไม่มีเวลา compute ในฐานข้อมูล
 
 - `is_simulated: true` → ต้องแสดงป้าย "ข้อมูลจำลอง" บนการ์ดหรือแผนที่นั้น
 - `is_stale: true` → ต้องแสดง "ข้อมูลล่าช้า" เป็นจริงเมื่อ
@@ -66,20 +77,21 @@ curl http://localhost:8000/health
 ### GET /api/v1/areas
 
 ทุกตำบลเป็น GeoJSON `FeatureCollection` ใช้กับ MapLibre ได้ทันที `geometry` เป็น `MultiPolygon` (WGS 84, ลองจิจูดก่อน)
-`id` ของ feature คือรหัสตำบล properties: `area_id`, `name_th`, `district_th`, `province_th`, `is_simulated`
+`id` ของ feature คือรหัสตำบล properties: `area_id`, `name_th`, `district_th`, `province_th`, `computed_at`, `is_simulated`
 
 ```json
-{"type": "FeatureCollection", "features": [
-  {"type": "Feature", "id": 990101,
+{"type": "FeatureCollection", "computed_at": "2026-12-09T10:07:00Z", "is_simulated": true, "features": [
+  {"type": "Feature", "id": 990101, "computed_at": "2026-12-09T10:07:00Z", "is_simulated": true,
    "geometry": {"type": "MultiPolygon", "coordinates": [[[[100.5, 13.0], ...]]]},
    "properties": {"area_id": 990101, "name_th": "ตำบลสมมติหนึ่ง", "district_th": "อำเภอสมมติ",
-                  "province_th": "จังหวัดสมมติ", "is_simulated": true}}
+                  "province_th": "จังหวัดสมมติ", "computed_at": "2026-12-09T10:07:00Z",
+                  "is_simulated": true}}
 ]}
 ```
 
 ### GET /api/v1/areas/{area_id}
 
-ตำบลเดียวเป็น GeoJSON `Feature` properties เพิ่มจากด้านบน: `cn`, `soil_group`, `elevation_pctile`, `drain_capacity_mm_hr`,
+ตำบลเดียวเป็น GeoJSON `Feature` มี `computed_at` และ `is_simulated` ที่ root ด้วย; properties เพิ่มจากด้านบน: `cn`, `soil_group`, `elevation_pctile`, `drain_capacity_mm_hr`,
 `bank_height_m`, `exposure`, `tide_station_id`, `canal_station_id` (สองตัวหลัง `null` ถ้ายังไม่ทราบ) ไม่พบ → `404`
 
 ### GET /api/v1/risk/latest
@@ -89,6 +101,8 @@ curl http://localhost:8000/health
 | field | ความหมาย |
 |---|---|
 | `checked_at` | เวลาที่ตอบ |
+| `computed_at` | เวลา compute ล่าสุดใน `items`; เวลาตรวจสอบ response เมื่อไม่มีคะแนน |
+| `is_simulated` | `true` เมื่อมีคะแนนรายการใดรายการหนึ่งเป็นข้อมูลจำลอง |
 | `stale_threshold_minutes` | เกณฑ์ "ล่าช้า" ที่ใช้ |
 | `items[]` | `RiskSummary` หนึ่งรายการต่อตำบล เรียงตามรหัสตำบล |
 | `areas_without_score` | รหัสตำบลที่ worker ยังไม่เคยคำนวณ (ให้แสดงว่า "ยังไม่มีข้อมูล") |
@@ -97,7 +111,8 @@ curl http://localhost:8000/health
 `compound_flag` (น้ำทะเลหนุนพร้อมฝนเกินการระบาย), `is_simulated`, `is_stale`, `stale_inputs`, `missing_inputs`, `engine_version`
 
 ```json
-{"checked_at": "2026-12-09T10:07:00Z", "stale_threshold_minutes": 90, "areas_without_score": [],
+{"checked_at": "2026-12-09T10:07:00Z", "computed_at": "2026-12-09T10:02:00Z", "is_simulated": true,
+ "stale_threshold_minutes": 90, "areas_without_score": [],
  "items": [{"area_id": 990101, "name_th": "ตำบลสมมติหนึ่ง", "score": 100, "tier": "high",
             "computed_at": "2026-12-09T10:02:00Z", "valid_for": "2026-12-09T10:02:00Z", "compound_flag": true,
             "is_simulated": true, "is_stale": false, "stale_inputs": [], "missing_inputs": [],
@@ -117,13 +132,15 @@ curl http://localhost:8000/health
 
 ### GET /api/v1/risk/{area_id}/history
 
-คะแนนที่คำนวณในช่วง `hours` ชั่วโมงล่าสุด (ค่าเริ่มต้น 48, ช่วง 1–720) เรียงจากเก่าไปใหม่ สำหรับกราฟ
-ตอบ `area_id`, `hours`, `since`, `until` และ `items[]` ที่มี `computed_at`, `valid_for`, `score`, `tier`, `compound_flag`, `is_simulated`, `engine_version`,
+คะแนนที่คำนวณในช่วงเวลาที่กำหนด เรียงจากเก่าไปใหม่ สำหรับกราฟ รองรับ `since` และ `until` (เวลา ISO 8601 ที่มี timezone, inclusive)
+และ `limit` (ค่าเริ่มต้น 100, ช่วง 1–500; เมื่อเกิน limit เก็บรายการใหม่ที่สุด) หากไม่ระบุ `since` จะใช้ `hours` ย้อนหลัง
+(`hours` ค่าเริ่มต้น 48, ช่วง 1–720); ถ้าระบุ `since` จะ override `hours` และ `until` ในอนาคตจะถูกจำกัดเป็นเวลาปัจจุบัน.
+ตอบ `area_id`, `hours` (ความยาวหน้าต่างปัดขึ้นเป็นชั่วโมง), `since`, `until`, collection metadata และ `items[]` ที่มี `computed_at`, `valid_for`, `score`, `tier`, `compound_flag`, `is_simulated`, `engine_version`,
 `stale_inputs` และ `missing_inputs` (input ที่ล่าช้า / ใช้ fallback **ตอนที่คำนวณจุดนั้น** ใช้แสดงป้ายรายจุดบนกราฟ)
 จุดในอดีตไม่มี `is_stale` เพราะความเก่าเป็นธรรมชาติของประวัติ
 
 ```bash
-curl "http://localhost:8000/api/v1/risk/990101/history?hours=24"
+curl "http://localhost:8000/api/v1/risk/990101/history?since=2026-12-09T00:00:00Z&until=2026-12-09T10:00:00Z&limit=100"
 ```
 
 ### GET /api/v1/alerts/active
@@ -132,6 +149,7 @@ curl "http://localhost:8000/api/v1/risk/990101/history?hours=24"
 การเตือนที่รอผู้ดูแลอนุมัติ (`pending_review`) ยังไม่อยู่ในรายการ การเตือนหลุดจากรายการเมื่อ tier ของตำบลลดลง (ตาม hysteresis)
 หรือผู้ดูแลยกเลิก กติกาทั้งหมดอยู่ใน [ADR 007](adr/007-alerts-and-push.md)
 
+response root มี `computed_at` (เวลาคะแนนล่าสุดที่เชื่อมกับรายการ หรือเวลาตรวจสอบ response ถ้าไม่มีรายการ) และ `is_simulated` (มีรายการใดเป็นข้อมูลจำลองหรือไม่)
 แต่ละรายการ: `id`, `area_id`, `name_th`, `tier` (`medium` / `high`), `message_th`, `created_at`, `sent_at`, `risk_score_id`,
 `actions_th` (รายการเตรียมตัวของ tier นั้น จาก `backend/data/seed/action_templates_th.yaml` ใช้ทำการ์ดเตรียมตัวของการเตือน medium)
 และจากคะแนนที่ทำให้เกิดการเตือน: `computed_at`, `is_simulated`, `is_stale`
@@ -143,7 +161,8 @@ curl "http://localhost:8000/api/v1/risk/990101/history?hours=24"
 ถ้า endpoint ตรงกับ subscription ที่บันทึกไว้ จะบันทึกลง `alert_ack` และ**หยุดส่งซ้ำ**การเตือนด่วนไปที่เครื่องนั้น
 
 ```json
-{"alert_id": 12, "recorded": true, "acked_at": "2026-12-09T10:09:00Z"}
+{"alert_id": 12, "recorded": true, "acked_at": "2026-12-09T10:09:00Z",
+ "computed_at": "2026-12-09T10:07:00Z", "is_simulated": true}
 ```
 
 - เรียกซ้ำได้ ได้คำตอบเดิม (`acked_at` เป็นเวลาที่บันทึกครั้งแรก)
@@ -153,7 +172,8 @@ curl "http://localhost:8000/api/v1/risk/990101/history?hours=24"
 ### GET /api/v1/push/vapid-public-key
 
 ```json
-{"public_key": "BNXkhwwHDiDEdH3DLSg8C5Agq1zElIvP..."}
+{"public_key": "BNXkhwwHDiDEdH3DLSg8C5Agq1zElIvPDXTodZnJW4epEa7scO7TPs3ctVCT0WV05IOZSxOG2dnDSAjI02tML6Q",
+ "computed_at": "2026-12-12T08:30:00Z", "is_simulated": false}
 ```
 
 ใช้เป็น `applicationServerKey` ของ `PushManager.subscribe()` (base64url ต้องแปลงเป็น `Uint8Array` ก่อน)
@@ -169,7 +189,8 @@ body คือ `PushSubscription.toJSON()` บวก `area_ids` (key อื่�
  "area_ids": [990101]}
 ```
 
-ตอบ `{"area_ids": [990101], "created": true}` (`created: false` เมื่อ endpoint นี้มีอยู่แล้ว ระบบอัปเดตกุญแจและตำบลแทน)
+ตอบ `{"area_ids": [990101], "created": true, "computed_at": "2026-12-12T08:30:00Z", "is_simulated": false}`
+(`created: false` เมื่อ endpoint นี้มีอยู่แล้ว ระบบอัปเดตกุญแจและตำบลแทน)
 เก็บแค่ endpoint กุญแจ และรหัสตำบล ไม่มีข้อมูลส่วนบุคคล `422` เมื่อ
 
 - `endpoint` ไม่ใช่ `https://` บน push service ที่อนุญาต (`PUSH_ENDPOINT_HOSTS` ค่าเริ่มต้น: `fcm.googleapis.com`, `updates.push.services.mozilla.com`,
@@ -180,12 +201,13 @@ body คือ `PushSubscription.toJSON()` บวก `area_ids` (key อื่�
 
 ### DELETE /api/v1/push/subscribe
 
-body `{"endpoint": "..."}` ตอบ `{"deleted": true}` หรือ `{"deleted": false}` ถ้าไม่มี subscription นั้น (เรียกซ้ำได้)
+body `{"endpoint": "..."}` ตอบ `{"deleted": true, "computed_at": "...", "is_simulated": false}` หรือ `{"deleted": false, ...}`
+ถ้าไม่มี subscription นั้น (เรียกซ้ำได้)
 
 ### POST /api/v1/push/test
 
 body `{"endpoint": "..."}` ส่งการแจ้งเตือนทดสอบ (ข้อความภาษาไทยจาก `action_templates_th.yaml`) ไปที่ subscription นี้**เท่านั้น** สำหรับขั้นทดสอบในหน้า onboarding
-ตอบ `{"sent_at": "..."}` เมื่อ push service รับแล้ว
+ตอบ `{"sent_at": "...", "computed_at": "...", "is_simulated": false}` เมื่อ push service รับแล้ว
 
 | status | ความหมาย | หน้าเว็บควรทำอะไร |
 |---|---|---|
@@ -231,19 +253,24 @@ push ระดับ `high` ส่งด้วย header `Urgency: high` ระ�
 ### GET /api/v1/status
 
 ตอบ `200` เสมอเมื่อฐานข้อมูลใช้งานได้ ใช้ทำหน้าสถานะสาธารณะ (`/status`) และตรวจว่า worker ยังทำงานอยู่
+root มี metadata ที่รวมจากแหล่งข้อมูลและคะแนน: `computed_at` เป็นเวลาข้อมูลล่าสุด หรือเวลา check เมื่อยังไม่มีข้อมูล และ `is_simulated`
+เป็น `true` เมื่อข้อมูลแหล่งใดหรือคะแนนใดเป็นข้อมูลจำลอง; แต่ละ source/area มี metadata ของตัวเองด้วย
 
 - `sources`: แหล่งที่ตั้งไว้ใน `INGEST_ADAPTERS` (ตามลำดับ) ตามด้วยแหล่งอื่นที่เคยมีข้อมูลในฐานข้อมูล
   - `latest_observed_at`: เวลาของค่าที่วัดได้ล่าสุด, `latest_forecast_issued_at`: เวลาออกพยากรณ์ล่าสุด
   - `observed_is_stale` / `forecast_is_stale`: ค่าวัด / พยากรณ์ล่าสุดเก่ากว่า `STALE_THRESHOLD_MINUTES` นาที (`null` ถ้าแหล่งนี้ไม่เคยส่งข้อมูลชนิดนั้น)
   - `is_stale`: ไม่มีข้อมูลเลย หรือข้อมูลชนิดใดชนิดหนึ่งที่แหล่งนี้ส่งล่าช้า
-  - `is_simulated`: แหล่งนี้มีข้อมูลจำลองเก็บอยู่ (`null` ถ้ายังไม่มีข้อมูล)
+  - `computed_at`: เวลาข้อมูลล่าสุดของแหล่งนี้ หรือเวลา check เมื่อยังไม่มีข้อมูล
+  - `is_simulated`: แหล่งนี้มีข้อมูลจำลองเก็บอยู่ (`false` ถ้ายังไม่มีข้อมูล)
   - `configured`: เป็นชื่อที่ worker เขียนตาม `INGEST_ADAPTERS` และ `MOCK_SCENARIO` (ช่วงซ้อมฝนระเบิดคือ `mock_rain_bomb`)
     API มองไม่เห็นตัวเลือก `--scenario` ที่สั่ง worker โดยตรง
 - `areas`: ทุกตำบล พร้อม
+  - `computed_at`: เวลา score ล่าสุด หรือเวลา check ถ้ายังไม่มีคะแนน
   - `latest_computed_at`: คะแนนล่าสุดคำนวณเมื่อไร (`null` ถ้ายังไม่เคย)
   - `is_stale` และ `stale_inputs`: **กติกาเดียวกับ `/risk`** ใช้แสดงป้าย "ข้อมูลล่าช้า" (ยังไม่มีคะแนนก็นับว่าล่าช้า)
   - `missing_inputs`: input ของคะแนนล่าสุดที่ใช้ fallback ไม่ว่าด้วยเหตุใด ใช้บอก "ข้อมูลไม่ครบ"
-  - `is_simulated` ของคะแนนนั้น (`null` ถ้ายังไม่เคยคำนวณ)
+  - `is_simulated`: ข้อมูลคะแนนล่าสุดเป็นข้อมูลจำลอง (`false` ถ้ายังไม่มีคะแนน)
+  - `is_simulated` ของคะแนนนั้น (`false` ถ้ายังไม่เคยคำนวณ)
 
 เวลาทั้งหมดเป็น UTC รูปแบบ ISO 8601
 

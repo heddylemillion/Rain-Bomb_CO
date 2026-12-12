@@ -1,6 +1,7 @@
 """GET /api/v1/risk/...: risk scores computed by the Risk Engine (never recomputed here)."""
 
 from datetime import UTC, datetime, timedelta
+from math import ceil
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -23,6 +24,7 @@ router = APIRouter(prefix="/api/v1/risk", tags=["risk"])
 
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"model": ErrorResponse}}
 MAX_HISTORY_HOURS = 720
+MAX_HISTORY_ITEMS = 500
 
 
 def _threshold() -> timedelta:
@@ -52,10 +54,13 @@ def get_latest_risk(
     ).all()
     scored = {score.area_id for score, _ in rows}
     all_ids = db.scalars(select(Area.id).order_by(Area.id)).all()
+    items = [risk_view.summarize(score, name, now, threshold) for score, name in rows]
     return RiskLatestResponse(
         checked_at=now,
         stale_threshold_minutes=get_settings().stale_threshold_minutes,
-        items=[risk_view.summarize(score, name, now, threshold) for score, name in rows],
+        computed_at=max((item.computed_at for item in items), default=now.astimezone(UTC)),
+        is_simulated=any(item.is_simulated for item in items),
+        items=items,
         areas_without_score=[area_id for area_id in all_ids if area_id not in scored],
     )
 
@@ -96,36 +101,77 @@ def get_risk_history(
     hours: Annotated[
         int, Query(ge=1, le=MAX_HISTORY_HOURS, description="How far back to look")
     ] = 48,
+    since: Annotated[
+        datetime | None, Query(description="Inclusive UTC start time; overrides hours")
+    ] = None,
+    until: Annotated[datetime | None, Query(description="Inclusive UTC end time")] = None,
+    limit: Annotated[
+        int, Query(ge=1, le=MAX_HISTORY_ITEMS, description="Maximum number of score records")
+    ] = 100,
 ) -> RiskHistory:
-    """Every score of an area computed in the last `hours` hours, oldest first."""
+    """Scores in a time window, oldest first. `since` overrides `hours`; future `until` is
+    capped at the current time. When the window exceeds `limit`, the newest records are kept."""
+    for name, moment in (("since", since), ("until", until)):
+        if moment is not None and moment.utcoffset() is None:
+            raise HTTPException(
+                status_code=422,
+                detail=[
+                    {
+                        "loc": ["query", name],
+                        "msg": "must include a timezone",
+                        "type": "value_error",
+                    }
+                ],
+            )
+    effective_until = min(until.astimezone(UTC), now) if until is not None else now
+    effective_since = (
+        since.astimezone(UTC)
+        if since is not None
+        else effective_until - timedelta(hours=hours)
+    )
+    if effective_since > effective_until:
+        raise HTTPException(
+            status_code=422,
+            detail=[
+                {
+                    "loc": ["query", "since"],
+                    "msg": "must be before or equal to until",
+                    "type": "value_error",
+                }
+            ],
+        )
     _area_name_or_404(db, area_id)
-    since = now - timedelta(hours=hours)
-    scores = db.scalars(
+    descending_scores = db.scalars(
         select(RiskScore)
         .where(
             RiskScore.area_id == area_id,
-            RiskScore.computed_at > since,
-            RiskScore.computed_at <= now,
+            RiskScore.computed_at >= effective_since,
+            RiskScore.computed_at <= effective_until,
         )
-        .order_by(RiskScore.computed_at, RiskScore.id)
+        .order_by(RiskScore.computed_at.desc(), RiskScore.id.desc())
+        .limit(limit)
     ).all()
+    scores = list(reversed(descending_scores))
+    items = [
+        RiskHistoryItem(
+            computed_at=s.computed_at.astimezone(UTC),
+            valid_for=s.valid_for.astimezone(UTC),
+            score=s.score,
+            tier=s.tier,
+            compound_flag=s.compound_flag,
+            is_simulated=s.is_simulated,
+            engine_version=s.engine_version,
+            stale_inputs=risk_view.stale_inputs(s.components),
+            missing_inputs=risk_view.missing_inputs(s.components),
+        )
+        for s in scores
+    ]
     return RiskHistory(
         area_id=area_id,
-        hours=hours,
-        since=since,
-        until=now,
-        items=[
-            RiskHistoryItem(
-                computed_at=s.computed_at.astimezone(UTC),
-                valid_for=s.valid_for.astimezone(UTC),
-                score=s.score,
-                tier=s.tier,
-                compound_flag=s.compound_flag,
-                is_simulated=s.is_simulated,
-                engine_version=s.engine_version,
-                stale_inputs=risk_view.stale_inputs(s.components),
-                missing_inputs=risk_view.missing_inputs(s.components),
-            )
-            for s in scores
-        ],
+        hours=max(1, ceil((effective_until - effective_since).total_seconds() / 3600)),
+        since=effective_since,
+        until=effective_until,
+        computed_at=max((item.computed_at for item in items), default=now.astimezone(UTC)),
+        is_simulated=any(item.is_simulated for item in items),
+        items=items,
     )

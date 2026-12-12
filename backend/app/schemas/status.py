@@ -1,9 +1,11 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from app.schemas.common import ResponseMeta
 
 
-class SourceStatus(BaseModel):
+class SourceStatus(ResponseMeta):
     """Freshness of one data source."""
 
     source: str = Field(description="Adapter name, as in observation.source")
@@ -25,12 +27,12 @@ class SourceStatus(BaseModel):
         description="No data at all, or any kind of data it provides (observed or forecast) "
         "is stale"
     )
-    is_simulated: bool | None = Field(
-        description="The source has stored simulated data; null when it has no data"
+    is_simulated: bool = Field(
+        description="The source has stored simulated data", examples=[True, False]
     )
 
 
-class AreaStatus(BaseModel):
+class AreaStatus(ResponseMeta):
     """Freshness of one area's risk score."""
 
     area_id: int
@@ -40,7 +42,7 @@ class AreaStatus(BaseModel):
         description="Show 'ข้อมูลล่าช้า' (same rule as /risk): no score, the latest score is "
         "older than STALE_THRESHOLD_MINUTES, or some of its inputs were stale"
     )
-    is_simulated: bool | None = Field(description="Latest score is simulated; null if none")
+    is_simulated: bool = Field(description="Latest score is simulated", examples=[True, False])
     stale_inputs: list[str] | None = Field(
         description="Inputs of the latest score whose data was too old; null if no score"
     )
@@ -50,7 +52,7 @@ class AreaStatus(BaseModel):
     )
 
 
-class StatusResponse(BaseModel):
+class StatusResponse(ResponseMeta):
     """System status: how fresh each data source and each area's score is."""
 
     checked_at: datetime
