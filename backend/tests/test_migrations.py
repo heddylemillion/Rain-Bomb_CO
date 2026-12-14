@@ -97,6 +97,14 @@ def test_downgrade_to_base_then_upgrade_again_works(migration_database: Engine) 
     assert _application_tables(migration_database) == EXPECTED_TABLES
 
 
+def test_alert_status_migration_can_be_downgraded_and_upgraded(
+    migration_database: Engine,
+) -> None:
+    upgrade(migration_database)
+    downgrade(migration_database, "-1")
+    upgrade(migration_database)
+
+
 def test_autogenerate_finds_nothing_to_add_to_the_migrations(test_engine: Engine) -> None:
     config = alembic_config()
 

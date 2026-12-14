@@ -35,15 +35,15 @@ def test_the_job_runs_every_interval_without_overlap_and_catches_up() -> None:
 def test_schema_revisions_report_a_database_behind_the_code(migration_database: Engine) -> None:
     upgrade(migration_database, "0001")
     current, head = schema_revisions(migration_database)
-    assert (current, head) == ("0001", "0003")
+    assert (current, head) == ("0001", "0004")
     upgrade(migration_database)
-    assert schema_revisions(migration_database) == ("0003", "0003")
+    assert schema_revisions(migration_database) == ("0004", "0004")
 
 
 def test_a_cycle_is_skipped_while_the_schema_is_behind(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0001", "0002"))
+    monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0001", "0004"))
     called: list[object] = []
     monkeypatch.setattr(scheduler, "run_cycle", lambda *a, **k: called.append(a))
     outcome = scheduler.run_scheduled_cycle([MockAdapter()], _settings())

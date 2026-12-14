@@ -22,7 +22,9 @@ class Alert(Base):
         # Only the two warning levels raise an alert; a low score never does.
         CheckConstraint("tier IN ('medium', 'high')", name="tier_valid"),
         CheckConstraint(
-            "status IN ('pending_review', 'sent', 'cancelled', 'expired')", name="status_valid"
+            "status IN ('pending', 'acknowledged', 'expired', "
+            "'pending_review', 'sent', 'cancelled')",
+            name="status_valid",
         ),
         Index("ix_alert_area_created_at", "area_id", "created_at"),
     )
