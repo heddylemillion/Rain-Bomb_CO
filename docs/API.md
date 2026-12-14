@@ -7,7 +7,7 @@
 
 ไม่มี endpoint ไหนต้องล็อกอิน (กฎเหล็กข้อ 8: ไม่เก็บชื่อหรือเบอร์โทร)
 
-response JSON ทุก endpoint ยกเว้น `/health` สืบทอด metadata จาก `ResponseMeta`: `computed_at` เป็น UTC ISO 8601 และ
+response JSON ทุก endpoint ยกเว้น `/health` และ `POST /api/v1/chat` สืบทอด metadata จาก `ResponseMeta`: `computed_at` เป็น UTC ISO 8601 และ
 `is_simulated` เป็น boolean สำหรับ collection ใช้เวลา `computed_at` ล่าสุดในรายการ และเป็นข้อมูลจำลองเมื่อมีรายการใดรายการหนึ่ง
 เป็นข้อมูลจำลอง สำหรับคะแนนความเสี่ยงและการเตือน `computed_at` มาจาก `risk_score.computed_at` ไม่ใช่เวลาที่เรียก API
 เมื่อ collection ว่าง หรือรายการสถานะไม่มีข้อมูลอ้างอิง `computed_at` ใช้เวลาตรวจสอบ response; ฟิลด์เฉพาะเช่น
@@ -38,10 +38,17 @@ response JSON ทุก endpoint ยกเว้น `/health` สืบทอด
 | `POST /api/v1/push/subscribe` | บันทึก push subscription และตำบลที่ติดตาม | `PushSubscribeRequest` → `PushSubscribeResponse` | `subscribePush(body)` |
 | `DELETE /api/v1/push/subscribe` | ยกเลิก subscription | `PushEndpointRequest` → `PushUnsubscribeResponse` | `unsubscribePush({endpoint})` |
 | `POST /api/v1/push/test` | ส่งการแจ้งเตือนทดสอบไปที่ subscription นี้เท่านั้น | `PushEndpointRequest` → `PushTestResponse` | `sendTestPush({endpoint})` |
+| `POST /api/v1/chat` | ส่งข้อความและรหัสตำบล (ถ้ามี); SSE ส่ง `token`, `done` หรือ `error` | `ChatRequest` → SSE | `streamChat(body)` |
 
 เวลาทั้งหมดเป็น UTC รูปแบบ ISO 8601 (`2026-12-09T10:07:00Z`) error ตอบเป็น `{"detail": "..."}` (ภาษาอังกฤษ ข้อความภาษาไทยอยู่ฝั่ง frontend)
 พารามิเตอร์หรือ body ผิดชนิดหรือนอกช่วงได้ `422` ซึ่ง `detail` เป็นรายการ `[{"loc": [...], "msg": "...", "type": "..."}]` (รหัสตำบลต้องอยู่ระหว่าง 1 ถึง 2147483647)
 ตำบลที่ไม่มีได้ `404`
+
+Chatbot ใช้ `ANTHROPIC_API_KEY` และ `ANTHROPIC_MODEL`; เหตุฉุกเฉินตอบจาก `EMERGENCY_NUMBERS`
+ก่อนเรียก LLM. เอกสาร Markdown/TXT ที่ผู้ดูแลตรวจสอบแล้ววางใน `backend/data/knowledge/`
+และสั่ง `cd backend && uv run python -m app.scripts.index_knowledge` เพื่อสร้าง embeddings ใน pgvector.
+หากยังไม่มีเอกสารหรือข้อมูลศูนย์พักพิง ระบบจะแจ้งว่าไม่มีข้อมูลแทนการแต่งแหล่งอ้างอิงหรือสถานที่ขึ้นเอง.
+`ChatRequest.session_id` ต้องเป็น UUID สำหรับแยกบทสนทนา; ระบบกรองชื่อและเบอร์โทรออกก่อนบันทึกหรือส่งข้อความไปยัง LLM.
 
 ## ข้อมูลจำลองและข้อมูลล่าช้า (กฎเหล็กข้อ 2 และ 3)
 
@@ -312,6 +319,7 @@ await api.ackAlert(12, { endpoint: subscription.endpoint });          // POST, b
 ```
 
 - ทุก method ตอบ type ที่ generate จาก OpenAPI และชื่อพารามิเตอร์ path/query และ body ของ POST/DELETE ก็ตรวจกับ type ที่ generate เวลาเป็น ISO string ไม่แปลง
+- `streamChat()` คืน `Response` สำหรับ SSE และโยน `ApiError` เมื่อ backend ตอบ HTTP error
 - error จาก API (รวมถึงคำตอบ 200 ที่ไม่ใช่ JSON เช่นหน้า login ของ Wi-Fi สาธารณะ) เป็น `ApiError` (`status`, `detail`, `url`, `method`)
   ส่วนเครือข่ายล่มจะได้ error เดิมของ `fetch`
 - **base URL** ([ADR 006](adr/006-frontend-data-and-map.md)): Server Components ใช้ `serverApi()` ใน `lib/backend.ts`
@@ -335,5 +343,5 @@ cd ../frontend && pnpm gen:api       # lib/openapi.json → lib/api-schema.d.ts 
 
 ## Endpoint ที่วางแผนไว้
 
-endpoint ที่เหลือใน `CLAUDE.md` หัวข้อ 9 (chat, reports, admin, ingest/sensor) จะสร้างในเฟสของมัน เมื่อสร้างแล้วให้ย้ายมาไว้ในตารางด้านบน
+endpoint ที่เหลือใน `CLAUDE.md` หัวข้อ 9 (reports, admin, ingest/sensor) จะสร้างในเฟสของมัน เมื่อสร้างแล้วให้ย้ายมาไว้ในตารางด้านบน
 ระหว่างที่ยังไม่มีหน้า admin (Phase 8) ผู้ดูแลอนุมัติหรือยกเลิกการเตือนด้วย `python -m app.scripts.alerts` (ดู README หัวข้อ "การแจ้งเตือน")

@@ -6,6 +6,7 @@ import {
   ApiError,
   type AreaCollection,
   type AreaDetail,
+  type ChatRequest,
   createApiClient,
   type PushSubscribeRequest,
   type PushSubscribeResponse,
@@ -168,6 +169,25 @@ describe("write requests", () => {
       url: `${BASE}/api/v1/push/test`,
       body: { endpoint: SUBSCRIPTION.endpoint },
     });
+  });
+
+  it("opens a typed SSE chat request", async () => {
+    const request: ChatRequest = {
+      session_id: "00000000-0000-4000-8000-000000000006",
+      message: "ขอคะแนนความเสี่ยง",
+      area_id: 990101,
+    };
+    const { client, call } = setup(new Response("event: done\n\n", { status: 200 }));
+    const response = await client.streamChat(request);
+    const headers = new Headers(call().init.headers);
+
+    expect(await response.text()).toContain("event: done");
+    expect(call().url).toBe(`${BASE}/api/v1/chat`);
+    expect(call().init.method).toBe("POST");
+    expect(headers.get("accept")).toBe("text/event-stream");
+    expect(headers.get("content-type")).toBe("application/json");
+    expect(JSON.parse(String(call().init.body))).toEqual(request);
+    expect(call().init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("sends no body and no content type with a GET", async () => {

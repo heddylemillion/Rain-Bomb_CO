@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     # Scenario of the mock adapter: normal or rain_bomb. The worker's --scenario overrides it.
     mock_scenario: Literal["normal", "rain_bomb"] = "normal"
 
+    # Chatbot: model names are selected at deploy time; credentials are never logged.
+    anthropic_api_key: SecretStr = SecretStr("")
+    anthropic_model: str = ""
+    embedding_provider: Literal["sentence-transformers"] = "sentence-transformers"
+    embedding_model: str = "intfloat/multilingual-e5-small"
+    emergency_numbers: str = "191,1669,1784"
+
     # Web Push (VAPID). Generate a pair with `python -m app.scripts.generate_vapid`. Without
     # both keys alerts are still raised and stored, but nothing is pushed.
     vapid_public_key: str = ""
@@ -84,6 +91,14 @@ class Settings(BaseSettings):
     def _accept_any_letter_case(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
 
+    @field_validator("emergency_numbers")
+    @classmethod
+    def _require_emergency_numbers(cls, value: str) -> str:
+        numbers = tuple(number.strip() for number in value.split(",") if number.strip())
+        if not numbers or any(not number.isdecimal() for number in numbers):
+            raise ValueError("EMERGENCY_NUMBERS must contain comma-separated digits")
+        return value
+
     @property
     def ingest_adapter_names(self) -> tuple[str, ...]:
         """INGEST_ADAPTERS split into names, blanks dropped."""
@@ -94,6 +109,13 @@ class Settings(BaseSettings):
         """PUSH_ENDPOINT_HOSTS split into lower-case host patterns, blanks dropped."""
         return tuple(
             host.strip().lower() for host in self.push_endpoint_hosts.split(",") if host.strip()
+        )
+
+    @property
+    def emergency_number_list(self) -> tuple[str, ...]:
+        """EMERGENCY_NUMBERS split into numbers, with blanks dropped."""
+        return tuple(
+            number.strip() for number in self.emergency_numbers.split(",") if number.strip()
         )
 
     @property

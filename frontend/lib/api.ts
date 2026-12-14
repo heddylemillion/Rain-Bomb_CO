@@ -37,6 +37,7 @@ export type PushUnsubscribeResponse = Schemas["PushUnsubscribeResponse"];
 export type PushTestResponse = Schemas["PushTestResponse"];
 export type AckRequest = Schemas["AckRequest"];
 export type AckResponse = Schemas["AckResponse"];
+export type ChatRequest = Schemas["ChatRequest"];
 
 type Method = "get" | "post" | "delete";
 
@@ -65,6 +66,7 @@ type Params<Op> = Op extends { parameters: { path?: infer Path; query?: infer Qu
   : never;
 
 type QueryValue = string | number | boolean | null | undefined;
+const CHAT_STREAM_TIMEOUT_MS = 120_000;
 
 /** A request the API answered with an error status. Network failures are not wrapped. */
 export class ApiError extends Error {
@@ -173,6 +175,27 @@ export function createApiClient(options: ApiClientOptions) {
     init?: RequestInit,
   ) => call("get", path, params, init);
 
+  async function streamChat(body: ChatRequest, init?: RequestInit): Promise<Response> {
+    const url = `${base}/api/v1/chat`;
+    const headers = new Headers(options.init?.headers);
+    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+    headers.set("accept", "text/event-stream");
+    headers.set("content-type", "application/json");
+    const response = await doFetch(url, {
+      ...options.init,
+      ...init,
+      method: "POST",
+      headers,
+      signal: init?.signal ?? AbortSignal.timeout(CHAT_STREAM_TIMEOUT_MS),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const detail = await errorDetail(response);
+      throw new ApiError(response.status, response.statusText, detail, url, "POST");
+    }
+    return response;
+  }
+
   return {
     /** Every area as GeoJSON (boundaries for the map). */
     listAreas: (init?: RequestInit) => get("/api/v1/areas", {}, init),
@@ -228,6 +251,9 @@ export function createApiClient(options: ApiClientOptions) {
      */
     sendTestPush: (body: PushEndpointRequest, init?: RequestInit) =>
       call("post", "/api/v1/push/test", { body }, init),
+
+    /** Start a server-sent-event chatbot response. */
+    streamChat,
   };
 }
 

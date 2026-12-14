@@ -17,7 +17,8 @@ export function browserApi(): ApiClient {
     baseUrl: window.location.origin,
     // Alerts and push state must never come from the browser's HTTP cache.
     init: { cache: "no-store" },
-    fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    fetch: (input, init) =>
+      fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
   });
   return client;
 }
