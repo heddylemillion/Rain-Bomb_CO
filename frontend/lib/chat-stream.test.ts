@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseChatEvents } from "@/lib/chat-stream";
+import { isTerminalChatEvent, parseChatEvents } from "@/lib/chat-stream";
 
 describe("parseChatEvents", () => {
   it("parses complete JSON events and keeps an incomplete tail", () => {
@@ -17,5 +17,13 @@ describe("parseChatEvents", () => {
 
     expect(result.events).toEqual([{ name: "done", data: { ok: true } }]);
     expect(result.remainder).toBe("");
+  });
+});
+
+describe("isTerminalChatEvent", () => {
+  it("recognizes done and error events but not tokens", () => {
+    expect(isTerminalChatEvent({ name: "done", data: {} })).toBe(true);
+    expect(isTerminalChatEvent({ name: "error", data: {} })).toBe(true);
+    expect(isTerminalChatEvent({ name: "token", data: { text: "partial" } })).toBe(false);
   });
 });

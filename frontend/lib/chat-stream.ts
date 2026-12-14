@@ -8,6 +8,10 @@ export interface ParsedChatEvents {
   remainder: string;
 }
 
+export function isTerminalChatEvent(event: ChatSseEvent): boolean {
+  return event.name === "done" || event.name === "error";
+}
+
 /** Parse complete SSE events from a buffer while retaining an incomplete trailing event. */
 export function parseChatEvents(input: string): ParsedChatEvents {
   const buffer = input.replace(/\r\n/g, "\n");

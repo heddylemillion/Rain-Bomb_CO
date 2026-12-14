@@ -5,7 +5,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { AreaFeature } from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import { browserApi } from "@/lib/browser-api";
-import { parseChatEvents } from "@/lib/chat-stream";
+import { isTerminalChatEvent, parseChatEvents } from "@/lib/chat-stream";
 import { t } from "@/lib/i18n";
 
 interface ChatMessage {
@@ -73,12 +73,14 @@ export function ChatWindow() {
       const decoder = new TextDecoder();
       let buffer = "";
       let finished = false;
+      let receivedTerminalEvent = false;
       while (!finished) {
         const { done, value } = await reader.read();
         buffer += decoder.decode(value, { stream: !done });
         const parsed = parseChatEvents(buffer);
         buffer = parsed.remainder;
         for (const item of parsed.events) {
+          if (isTerminalChatEvent(item)) receivedTerminalEvent = true;
           if (!item.data || typeof item.data !== "object") continue;
           const data = item.data as { text?: unknown; message?: unknown };
           if (item.name === "token" && typeof data.text === "string") {
@@ -97,7 +99,10 @@ export function ChatWindow() {
             finished = true;
           }
         }
-        if (done) finished = true;
+        if (done) {
+          if (!receivedTerminalEvent) throw new Error(t("chat.requestFailed"));
+          finished = true;
+        }
       }
     } catch (error) {
       const message =
