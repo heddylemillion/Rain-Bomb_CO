@@ -154,6 +154,13 @@ class WebPushSender:
                 timeout=self._timeout,
             )
         except WebPushException as error:
+            resp = getattr(error, "response", None)
+            logger.error(
+                "push failed status=%s body=%s endpoint=%s",
+                getattr(resp, "status_code", None),
+                getattr(resp, "text", None),
+                target.endpoint[:60],
+            )
             status = error.status_code
             outcome: Outcome = "gone" if status in GONE_STATUSES else "failed"
             return PushResult(outcome, status, "WebPushException")
