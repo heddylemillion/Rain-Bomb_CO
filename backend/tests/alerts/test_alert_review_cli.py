@@ -1,15 +1,24 @@
 """Reviewing alerts before the admin dashboard exists (Phase 8):
 `python -m app.scripts.alerts list | approve ID | cancel ID | dispatch`."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from alert_builders import NOW, FakeSender, add_alert, add_score, add_subscription
+from alert_builders import (
+    NOW,
+    FakeSender,
+    add_alert,
+    add_score,
+    add_subscription,
+    delivery_settings,
+)
 from sqlalchemy.orm import Session
 
 from app.models import Alert
 from app.scripts import alerts as cli
+from app.services.alerts.dispatcher import dispatch
 from app.services.alerts.review import ReviewError, approve_alert, cancel_alert
+from app.services.alerts.templates_th import get_templates
 
 
 class Borrowed:
@@ -40,6 +49,28 @@ def test_approving_a_pending_alert_sends_it(seeded: Session) -> None:
     approved = approve_alert(seeded, alert.id, now=later)
     seeded.commit()
     assert (approved.status, approved.sent_at, approved.approved_by) == ("sent", later, None)
+
+
+def test_approved_alert_is_dispatched_and_keeps_sent_at(seeded: Session) -> None:
+    add_subscription(seeded, "one", [990101])
+    alert = add_alert(seeded, add_score(seeded, 990101), status="pending_review")
+    approved_at = NOW + timedelta(minutes=5)
+    approve_alert(seeded, alert.id, now=approved_at)
+    seeded.commit()
+
+    sender = FakeSender()
+    report = dispatch(
+        seeded,
+        sender,
+        now=approved_at + timedelta(seconds=1),
+        settings=delivery_settings(),
+        templates=get_templates(),
+    )
+
+    seeded.refresh(alert)
+    assert (alert.status, alert.sent_at) == ("sent", approved_at)
+    assert report.sent == 1
+    assert len(sender.calls) == 1
 
 
 @pytest.mark.parametrize("status", ["sent", "cancelled", "expired"])
