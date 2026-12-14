@@ -13,18 +13,19 @@ const watchPollMs = requestedPollMs > 0 ? Math.max(requestedPollMs, 100) : 0;
 // read when the dev server starts or the app is built, so a production build bakes it in.
 const backendUrl = (process.env.BACKEND_INTERNAL_URL?.trim() || "http://localhost:8000").replace(/\/+$/, "");
 
-// Hostnames, besides localhost, that may use the dev server: the HTTPS tunnel used to test
-// push on a real phone (README, the real-phone test steps), e.g. "*.trycloudflare.com".
-// Comma-separated; empty by default, so only localhost is allowed.
-const allowedDevOrigins = (process.env.FRONTEND_ALLOWED_DEV_ORIGINS ?? "")
-  .split(",")
-  .map((host) => host.trim())
-  .filter(Boolean);
+// The HTTPS tunnel used to test push on a real phone, plus any additional configured hosts.
+const allowedDevOrigins = [
+  "*.trycloudflare.com",
+  ...(process.env.FRONTEND_ALLOWED_DEV_ORIGINS ?? "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean),
+];
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
+  allowedDevOrigins,
   // The end-to-end tests run their own dev server in a separate directory, so they do not
   // collide with a `pnpm dev` already running in this project (playwright.config.ts).
   ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),

@@ -1,3 +1,4 @@
+
 export const meta = {
   name: 'phase3-ingestion-review',
   description: 'Read-only multi-lens review of Phase 3 ingestion + scheduler, with adversarial verification',
