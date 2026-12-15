@@ -42,7 +42,7 @@ def _event(name: str, data: dict[str, Any]) -> str:
 def _chat_available() -> bool:
     settings = get_settings()
     return bool(
-        settings.anthropic_api_key.get_secret_value() and settings.anthropic_model.strip()
+        settings.openrouter_api_key.get_secret_value() and settings.openrouter_model.strip()
     )
 
 
@@ -127,7 +127,7 @@ def chat(
     if emergency is None and not _chat_available():
         raise HTTPException(
             status_code=503,
-            detail="Chatbot is not configured; set ANTHROPIC_API_KEY and ANTHROPIC_MODEL",
+            detail="Chatbot is not configured; set OPENROUTER_API_KEY and OPENROUTER_MODEL",
         )
     return StreamingResponse(
         _response_stream(request, db, now, emergency),

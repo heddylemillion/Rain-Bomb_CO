@@ -44,7 +44,7 @@ response JSON ทุก endpoint ยกเว้น `/health` และ `POST /a
 พารามิเตอร์หรือ body ผิดชนิดหรือนอกช่วงได้ `422` ซึ่ง `detail` เป็นรายการ `[{"loc": [...], "msg": "...", "type": "..."}]` (รหัสตำบลต้องอยู่ระหว่าง 1 ถึง 2147483647)
 ตำบลที่ไม่มีได้ `404`
 
-Chatbot ใช้ `ANTHROPIC_API_KEY` และ `ANTHROPIC_MODEL`; เหตุฉุกเฉินตอบจาก `EMERGENCY_NUMBERS`
+Chatbot ใช้ `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` และ `OPENROUTER_BASE_URL`; เหตุฉุกเฉินตอบจาก `EMERGENCY_NUMBERS`
 ก่อนเรียก LLM. เอกสาร Markdown/TXT ที่ผู้ดูแลตรวจสอบแล้ววางใน `backend/data/knowledge/`
 และสั่ง `cd backend && uv run python -m app.scripts.index_knowledge` เพื่อสร้าง embeddings ใน pgvector.
 หากยังไม่มีเอกสารหรือข้อมูลศูนย์พักพิง ระบบจะแจ้งว่าไม่มีข้อมูลแทนการแต่งแหล่งอ้างอิงหรือสถานที่ขึ้นเอง.

@@ -44,6 +44,30 @@ def test_emergency_request_is_answered_and_logged_without_calling_llm(
     assert row.data_version is None
 
 
+def test_chat_unconfigured_response_names_openrouter_settings(
+    client: TestClient, monkeypatch
+) -> None:
+    from app.api.v1 import chat
+
+    monkeypatch.setattr(
+        chat,
+        "get_settings",
+        lambda: SimpleNamespace(emergency_number_list=("191",)),
+    )
+    monkeypatch.setattr(chat, "_chat_available", lambda: False)
+
+    response = client.post(
+        "/api/v1/chat",
+        json={
+            "session_id": "00000000-0000-4000-8000-000000000008",
+            "message": "สวัสดี",
+        },
+    )
+
+    assert response.status_code == 503
+    assert "OPENROUTER_API_KEY and OPENROUTER_MODEL" in response.json()["detail"]
+
+
 def test_non_emergency_request_streams_and_logs_the_answer(
     client: TestClient, seeded: Session, monkeypatch
 ) -> None:

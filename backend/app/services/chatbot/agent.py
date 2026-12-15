@@ -119,10 +119,10 @@ def _system_prompt() -> str:
 
 
 def _client(settings: Settings) -> AsyncAnthropic:
-    api_key = settings.anthropic_api_key.get_secret_value()
-    if not api_key or not settings.anthropic_model.strip():
-        raise ChatbotError("ANTHROPIC_API_KEY and ANTHROPIC_MODEL must be configured")
-    return AsyncAnthropic(api_key=api_key)
+    api_key = settings.openrouter_api_key.get_secret_value()
+    if not api_key or not settings.openrouter_model.strip():
+        raise ChatbotError("OPENROUTER_API_KEY and OPENROUTER_MODEL must be configured")
+    return AsyncAnthropic(auth_token=api_key, base_url=settings.openrouter_base_url)
 
 
 def _assistant_content(content: list[Any]) -> list[ContentBlockParam]:
@@ -178,7 +178,7 @@ async def stream_answer(
     async with _client(settings) as client:
         for _ in range(MAX_TOOL_ROUNDS):
             async with client.messages.stream(
-                model=settings.anthropic_model,
+                model=settings.openrouter_model,
                 max_tokens=MAX_TOKENS,
                 system=_system_prompt(),
                 tools=TOOLS,

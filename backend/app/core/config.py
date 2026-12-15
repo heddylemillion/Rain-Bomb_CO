@@ -48,9 +48,10 @@ class Settings(BaseSettings):
     # Scenario of the mock adapter: normal or rain_bomb. The worker's --scenario overrides it.
     mock_scenario: Literal["normal", "rain_bomb"] = "normal"
 
-    # Chatbot: model names are selected at deploy time; credentials are never logged.
-    anthropic_api_key: SecretStr = SecretStr("")
-    anthropic_model: str = ""
+    # Chatbot: OpenRouter's Anthropic-compatible API; credentials are never logged.
+    openrouter_api_key: SecretStr = SecretStr("")
+    openrouter_model: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api"
     embedding_provider: Literal["sentence-transformers"] = "sentence-transformers"
     embedding_model: str = "intfloat/multilingual-e5-small"
     emergency_numbers: str = "191,1669,1784"

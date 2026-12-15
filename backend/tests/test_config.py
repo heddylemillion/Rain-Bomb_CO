@@ -187,8 +187,9 @@ def test_chat_settings_use_local_embeddings_and_configured_emergency_numbers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for key in (
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_MODEL",
+        "OPENROUTER_API_KEY",
+        "OPENROUTER_MODEL",
+        "OPENROUTER_BASE_URL",
         "EMBEDDING_PROVIDER",
         "EMBEDDING_MODEL",
         "EMERGENCY_NUMBERS",
@@ -197,8 +198,9 @@ def test_chat_settings_use_local_embeddings_and_configured_emergency_numbers(
 
     settings = Settings(_env_file=None)
 
-    assert settings.anthropic_api_key.get_secret_value() == ""
-    assert settings.anthropic_model == ""
+    assert settings.openrouter_api_key.get_secret_value() == ""
+    assert settings.openrouter_model == ""
+    assert settings.openrouter_base_url == "https://openrouter.ai/api"
     assert settings.embedding_provider == "sentence-transformers"
     assert settings.embedding_model == "intfloat/multilingual-e5-small"
     assert settings.emergency_number_list == ("191", "1669", "1784")
@@ -211,10 +213,10 @@ def test_invalid_emergency_numbers_are_rejected(monkeypatch: pytest.MonkeyPatch)
         Settings(_env_file=None)
 
 
-def test_anthropic_api_key_is_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "anthropic-secret-value")
+def test_openrouter_api_key_is_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-secret-value")
 
-    assert "anthropic-secret-value" not in repr(Settings(_env_file=None))
+    assert "openrouter-secret-value" not in repr(Settings(_env_file=None))
 
 
 def test_the_vapid_private_key_is_not_printed(monkeypatch: pytest.MonkeyPatch) -> None:

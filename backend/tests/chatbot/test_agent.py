@@ -81,7 +81,7 @@ def test_agent_executes_tool_calls_and_streams_each_model_turn(
 ) -> None:
     fake_client = FakeClient()
     settings = get_settings().model_copy(
-        update={"anthropic_api_key": SecretStr("test-key"), "anthropic_model": "test-model"}
+        update={"openrouter_api_key": SecretStr("test-key"), "openrouter_model": "test-model"}
     )
     run = ChatRun()
     session_id = "00000000-0000-4000-8000-000000000004"
@@ -135,7 +135,7 @@ def test_agent_surfaces_tool_failures_in_tool_results(
 ) -> None:
     fake_client = FakeClient()
     settings = get_settings().model_copy(
-        update={"anthropic_api_key": SecretStr("test-key"), "anthropic_model": "test-model"}
+        update={"openrouter_api_key": SecretStr("test-key"), "openrouter_model": "test-model"}
     )
     run = ChatRun()
     monkeypatch.setattr(agent, "get_settings", lambda: settings)
@@ -166,3 +166,38 @@ def test_agent_surfaces_tool_failures_in_tool_results(
     assert run.tools_called[0]["result"]["status"] == "error"
     tool_results = fake_client.messages.requests[1]["messages"][2]["content"]
     assert "ข้อมูลส่วนนี้ยังตรวจสอบไม่ได้" in tool_results[0]["content"]
+
+
+def test_client_uses_openrouter_bearer_auth_and_base_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = get_settings().model_copy(
+        update={
+            "openrouter_api_key": SecretStr("test-key"),
+            "openrouter_model": "nvidia/nemotron-3.5-lightning:free",
+            "openrouter_base_url": "https://openrouter.ai/api",
+        }
+    )
+    captured: dict[str, str] = {}
+
+    def fake_client(**kwargs: str) -> object:
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(agent, "AsyncAnthropic", fake_client)
+
+    agent._client(settings)
+
+    assert captured == {
+        "auth_token": "test-key",
+        "base_url": "https://openrouter.ai/api",
+    }
+
+
+def test_client_requires_openrouter_key_and_model() -> None:
+    settings = get_settings().model_copy(
+        update={"openrouter_api_key": SecretStr(""), "openrouter_model": ""}
+    )
+
+    with pytest.raises(agent.ChatbotError, match="OPENROUTER_API_KEY and OPENROUTER_MODEL"):
+        agent._client(settings)

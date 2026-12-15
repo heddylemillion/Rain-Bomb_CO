@@ -37,7 +37,7 @@ Web-App (PWA) ที่แจ้งเตือนความเสี่ยง
 | Database | PostgreSQL 16 + PostGIS + pgvector (สำหรับ RAG) |
 | Scheduler | APScheduler รันเป็น process แยก (`worker`) |
 | Push (server) | `pywebpush` |
-| Chatbot | Anthropic SDK (tool use) โดยกำหนดชื่อโมเดลใน env `ANTHROPIC_MODEL` ห้าม hardcode |
+| Chatbot | Anthropic-compatible SDK (tool use) ผ่าน OpenRouter โดยกำหนด `OPENROUTER_MODEL` ใน env ห้าม hardcode |
 | Embeddings | กำหนดผ่าน env `EMBEDDING_PROVIDER` (ค่าเริ่มต้น: โมเดล multilingual ที่รองรับภาษาไทย) |
 | Package mgr | `uv` (Python), `pnpm` (Node) |
 | Dev env | Docker Compose (db + backend + worker + frontend) |
