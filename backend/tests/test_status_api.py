@@ -31,6 +31,8 @@ def _status(client: TestClient) -> dict[str, Any]:
 def test_with_no_data_the_configured_source_is_listed_as_stale(client: TestClient) -> None:
     body = _status(client)
     assert body["checked_at"] == "2026-12-09T10:07:00Z"
+    assert body["computed_at"] == "2026-12-09T10:07:00Z"
+    assert body["is_simulated"] is False
     assert body["stale_threshold_minutes"] == 90
     assert body["sources"] == [
         {
@@ -41,7 +43,8 @@ def test_with_no_data_the_configured_source_is_listed_as_stale(client: TestClien
             "observed_is_stale": None,
             "forecast_is_stale": None,
             "is_stale": True,
-            "is_simulated": None,
+            "computed_at": "2026-12-09T10:07:00Z",
+            "is_simulated": False,
         }
     ]
     assert body["areas"] == []
@@ -57,6 +60,9 @@ def test_fresh_data_is_reported_per_source_and_area(client: TestClient, seeded: 
     assert mock["forecast_is_stale"] is False
     assert mock["is_stale"] is False
     assert mock["is_simulated"] is True
+    assert mock["computed_at"] == "2026-12-09T09:00:00Z"
+    assert body["computed_at"] == "2026-12-09T09:57:00Z"
+    assert body["is_simulated"] is True
     assert [a["area_id"] for a in body["areas"]] == [990101, 990102]
     for area in body["areas"]:
         assert area["name_th"]
@@ -77,7 +83,10 @@ def test_old_data_is_reported_as_stale(client: TestClient, seeded: Session) -> N
 def test_an_area_never_scored_is_stale_with_no_time(client: TestClient, seeded: Session) -> None:
     body = _status(client)
     assert [a["latest_computed_at"] for a in body["areas"]] == [None, None]
-    assert all(a["is_stale"] is True and a["is_simulated"] is None for a in body["areas"])
+    assert all(
+        a["is_stale"] is True and a["is_simulated"] is False for a in body["areas"]
+    )
+    assert all(a["computed_at"] == "2026-12-09T10:07:00Z" for a in body["areas"])
     assert all(a["missing_inputs"] is None for a in body["areas"])
     assert all(a["stale_inputs"] is None for a in body["areas"])
 

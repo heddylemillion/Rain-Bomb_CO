@@ -141,9 +141,22 @@ function fakeDevice({
 
 function fakeApi() {
   return {
-    subscribePush: vi.fn(async (body: { area_ids: number[] }) => ({ area_ids: body.area_ids, created: true })),
-    unsubscribePush: vi.fn(async () => ({ deleted: true })),
-    sendTestPush: vi.fn(async () => ({ sent_at: "2026-12-09T10:07:00Z" })),
+    subscribePush: vi.fn(async (body: { area_ids: number[] }) => ({
+      area_ids: body.area_ids,
+      created: true,
+      computed_at: "2026-12-09T10:07:00Z",
+      is_simulated: false,
+    })),
+    unsubscribePush: vi.fn(async () => ({
+      deleted: true,
+      computed_at: "2026-12-09T10:07:00Z",
+      is_simulated: false,
+    })),
+    sendTestPush: vi.fn(async () => ({
+      sent_at: "2026-12-09T10:07:00Z",
+      computed_at: "2026-12-09T10:07:00Z",
+      is_simulated: false,
+    })),
   };
 }
 
@@ -235,7 +248,15 @@ describe("enablePush", () => {
 
 describe("fetchVapidKey", () => {
   it("returns the server's key, or null when push is off there", async () => {
-    expect(await fetchVapidKey({ getVapidPublicKey: async () => ({ public_key: VAPID_KEY }) })).toBe(VAPID_KEY);
+    expect(
+      await fetchVapidKey({
+        getVapidPublicKey: async () => ({
+          public_key: VAPID_KEY,
+          computed_at: "2026-12-09T10:07:00Z",
+          is_simulated: false,
+        }),
+      }),
+    ).toBe(VAPID_KEY);
     const off = async () => {
       throw new ApiError(503, "", "push is off", "/x");
     };

@@ -47,6 +47,8 @@ def test_latest_gives_one_fresh_summary_per_scored_area(
     _cycle(seeded, at)
     body = _get(client, "/api/v1/risk/latest")
     assert body["checked_at"] == _iso(API_NOW)
+    assert body["computed_at"] == _iso(at)
+    assert body["is_simulated"] is True
     assert body["stale_threshold_minutes"] == 90
     assert body["areas_without_score"] == []
     assert [item["area_id"] for item in body["items"]] == [990101, 990102]
@@ -72,6 +74,8 @@ def test_latest_uses_the_newest_score(client: TestClient, seeded: Session) -> No
 
 def test_areas_never_scored_are_listed_separately(client: TestClient, seeded: Session) -> None:
     body = _get(client, "/api/v1/risk/latest")
+    assert body["computed_at"] == _iso(API_NOW)
+    assert body["is_simulated"] is False
     assert body["items"] == []
     assert body["areas_without_score"] == [990101, 990102]
 
@@ -126,6 +130,7 @@ def test_detail_carries_the_full_explanation(client: TestClient, seeded: Session
     body = _get(client, "/api/v1/risk/990101")
     stored = seeded.scalars(select(RiskScore).where(RiskScore.area_id == 990101)).one()
     assert body["area_id"] == 990101
+    assert body["computed_at"] == _iso(API_NOW - timedelta(minutes=5))
     assert body["score"] == stored.score
     assert body["data_version"] == stored.data_version
     assert body["components"] == stored.components  # nothing lost or added on the way
@@ -181,9 +186,48 @@ def test_history_window_is_adjustable(client: TestClient, seeded: Session) -> No
     assert len(_get(client, "/api/v1/risk/990101/history?hours=720")["items"]) == 2
 
 
+def test_history_since_until_and_limit_keep_the_newest_matches(
+    client: TestClient, seeded: Session
+) -> None:
+    moments = [API_NOW - timedelta(hours=h) for h in (6, 4, 2, 1)]
+    for moment in moments:
+        _cycle(seeded, moment)
+
+    since = (API_NOW - timedelta(hours=4)).isoformat().replace("+00:00", "Z")
+    until = (API_NOW - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+    body = _get(
+        client,
+        f"/api/v1/risk/990101/history?since={since}&until={until}&limit=2",
+    )
+    assert body["since"] == _iso(API_NOW - timedelta(hours=4))
+    assert body["until"] == _iso(API_NOW - timedelta(hours=1))
+    assert body["hours"] == 3
+    assert [item["computed_at"] for item in body["items"]] == [
+        _iso(API_NOW - timedelta(hours=2)),
+        _iso(API_NOW - timedelta(hours=1)),
+    ]
+    assert body["computed_at"] == _iso(API_NOW - timedelta(hours=1))
+    assert body["is_simulated"] is True
+
+
 @pytest.mark.parametrize("hours", [0, 721, -1])
 def test_history_window_is_bounded(client: TestClient, seeded: Session, hours: int) -> None:
     _get(client, f"/api/v1/risk/990101/history?hours={hours}", status=422)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "limit=0",
+        "limit=501",
+        "since=2026-12-09T10:00:00",
+        "since=2026-12-09T10:00:00Z&until=2026-12-09T09:00:00Z",
+    ],
+)
+def test_history_rejects_invalid_filters(
+    client: TestClient, seeded: Session, query: str
+) -> None:
+    _get(client, f"/api/v1/risk/990101/history?{query}", status=422)
 
 
 def test_history_of_an_unknown_area_is_404(client: TestClient, seeded: Session) -> None:
@@ -191,7 +235,10 @@ def test_history_of_an_unknown_area_is_404(client: TestClient, seeded: Session) 
 
 
 def test_history_of_an_area_without_scores_is_empty(client: TestClient, seeded: Session) -> None:
-    assert _get(client, "/api/v1/risk/990101/history")["items"] == []
+    body = _get(client, "/api/v1/risk/990101/history")
+    assert body["computed_at"] == _iso(API_NOW)
+    assert body["is_simulated"] is False
+    assert body["items"] == []
 
 
 def test_a_long_outage_stays_stale(client: TestClient, seeded: Session) -> None:

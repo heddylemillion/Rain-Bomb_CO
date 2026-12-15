@@ -89,6 +89,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stream a Thai chatbot response
+         * @description Emergency phrases are answered from config before an LLM request can be made.
+         */
+        post: operations["chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/push/subscribe": {
         parameters: {
             query?: never;
@@ -208,7 +228,8 @@ export interface paths {
         };
         /**
          * Scores of one area over time
-         * @description Every score of an area computed in the last `hours` hours, oldest first.
+         * @description Scores in a time window, oldest first. `since` overrides `hours`; future `until` is
+         *     capped at the current time. When the window exceeds `limit`, the newest records are kept.
          */
         get: operations["get_risk_history"];
         put?: never;
@@ -247,7 +268,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Health
+         * Check API liveness
          * @description Liveness probe. It does not touch the database.
          */
         get: operations["health"];
@@ -281,6 +302,20 @@ export interface components {
             /** Alert Id */
             alert_id: number;
             /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /**
              * Recorded
              * @description An acknowledgement is stored for this device's subscription (now or earlier). False without a known subscription: remember it on the device.
              */
@@ -302,6 +337,7 @@ export interface components {
              * Computed At
              * Format: date-time
              * @description When that score was computed
+             * @example 2026-12-12T08:30:00Z
              */
             computed_at: string;
             /**
@@ -314,6 +350,8 @@ export interface components {
             /**
              * Is Simulated
              * @description That score was built from simulated data
+             * @example true
+             * @example false
              */
             is_simulated: boolean;
             /**
@@ -350,6 +388,20 @@ export interface components {
              */
             checked_at: string;
             /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /**
              * Items
              * @description Newest first
              */
@@ -360,8 +412,22 @@ export interface components {
          * @description Every area as a GeoJSON FeatureCollection (ready for MapLibre).
          */
         AreaCollection: {
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             /** Features */
             features: components["schemas"]["AreaFeature"][];
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /**
              * Type
              * @constant
@@ -373,9 +439,22 @@ export interface components {
          * @description One area as a GeoJSON Feature, with its parameters.
          */
         AreaDetail: {
+            /**
+             * Computed At
+             * Format: date-time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             geometry: components["schemas"]["MultiPolygon"];
             /** Id */
             id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             properties: components["schemas"]["AreaDetailProperties"];
             /**
              * Type
@@ -405,6 +484,12 @@ export interface components {
              * @description SCS Curve Number
              */
             cn: number;
+            /**
+             * Computed At
+             * Format: date-time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             /** District Th */
             district_th: string;
             /**
@@ -425,6 +510,8 @@ export interface components {
             /**
              * Is Simulated
              * @description Invented sample data, not a real tambon
+             * @example true
+             * @example false
              */
             is_simulated: boolean;
             /** Name Th */
@@ -448,9 +535,22 @@ export interface components {
          * @description One area as a GeoJSON Feature.
          */
         AreaFeature: {
+            /**
+             * Computed At
+             * Format: date-time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             geometry: components["schemas"]["MultiPolygon"];
             /** Id */
             id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             properties: components["schemas"]["AreaProperties"];
             /**
              * Type
@@ -465,11 +565,19 @@ export interface components {
              * @description Tambon code (same as the feature id)
              */
             area_id: number;
+            /**
+             * Computed At
+             * Format: date-time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             /** District Th */
             district_th: string;
             /**
              * Is Simulated
              * @description Invented sample data, not a real tambon
+             * @example true
+             * @example false
              */
             is_simulated: boolean;
             /** Name Th */
@@ -485,10 +593,19 @@ export interface components {
             /** Area Id */
             area_id: number;
             /**
-             * Is Simulated
-             * @description Latest score is simulated; null if none
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
              */
-            is_simulated: boolean | null;
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description Latest score is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /**
              * Is Stale
              * @description Show 'ข้อมูลล่าช้า' (same rule as /risk): no score, the latest score is older than STALE_THRESHOLD_MINUTES, or some of its inputs were stale
@@ -511,6 +628,18 @@ export interface components {
              * @description Inputs of the latest score whose data was too old; null if no score
              */
             stale_inputs: string[] | null;
+        };
+        /** ChatRequest */
+        ChatRequest: {
+            /** Area Id */
+            area_id?: number | null;
+            /** Message */
+            message: string;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
         };
         /** CompoundComponent */
         CompoundComponent: {
@@ -580,6 +709,7 @@ export interface components {
             /**
              * Status
              * @default ok
+             * @example ok
              * @constant
              */
             status: "ok";
@@ -656,30 +786,78 @@ export interface components {
             /**
              * Area Ids
              * @description The tambons now followed, in ascending order
+             * @example [
+             *       990101
+             *     ]
              */
             area_ids: number[];
             /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
              * Created
              * @description False when an existing subscription was updated
+             * @example true
              */
             created: boolean;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
         };
         /** PushTestResponse */
         PushTestResponse: {
             /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /**
              * Sent At
              * Format: date-time
              * @description When the push service accepted the test push
+             * @example 2026-12-12T08:30:00Z
              */
             sent_at: string;
         };
         /** PushUnsubscribeResponse */
         PushUnsubscribeResponse: {
             /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
              * Deleted
              * @description False when there was no such subscription
+             * @example true
              */
             deleted: boolean;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
         };
         /** RejectedInput */
         RejectedInput: {
@@ -768,6 +946,8 @@ export interface components {
             /**
              * Computed At
              * Format: date-time
+             * @description When the Risk Engine computed this score
+             * @example 2026-12-12T08:30:00Z
              */
             computed_at: string;
             /**
@@ -780,6 +960,8 @@ export interface components {
             /**
              * Is Simulated
              * @description Built from simulated data: show 'ข้อมูลจำลอง'
+             * @example true
+             * @example false
              */
             is_simulated: boolean;
             /**
@@ -822,8 +1004,22 @@ export interface components {
         RiskHistory: {
             /** Area Id */
             area_id: number;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             /** Hours */
             hours: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /** Items */
             items: components["schemas"]["RiskHistoryItem"][];
             /**
@@ -848,11 +1044,17 @@ export interface components {
             /**
              * Computed At
              * Format: date-time
+             * @description When the Risk Engine computed this historical score
+             * @example 2026-12-12T08:30:00Z
              */
             computed_at: string;
             /** Engine Version */
             engine_version: string;
-            /** Is Simulated */
+            /**
+             * Is Simulated
+             * @example true
+             * @example false
+             */
             is_simulated: boolean;
             /**
              * Missing Inputs
@@ -892,6 +1094,20 @@ export interface components {
              * Format: date-time
              */
             checked_at: string;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /** Items */
             items: components["schemas"]["RiskSummary"][];
             /** Stale Threshold Minutes */
@@ -912,6 +1128,8 @@ export interface components {
             /**
              * Computed At
              * Format: date-time
+             * @description When the Risk Engine computed this score
+             * @example 2026-12-12T08:30:00Z
              */
             computed_at: string;
             /** Engine Version */
@@ -919,6 +1137,8 @@ export interface components {
             /**
              * Is Simulated
              * @description Built from simulated data: show 'ข้อมูลจำลอง'
+             * @example true
+             * @example false
              */
             is_simulated: boolean;
             /**
@@ -960,6 +1180,13 @@ export interface components {
          */
         SourceStatus: {
             /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
              * Configured
              * @description Written by an adapter in INGEST_ADAPTERS under MOCK_SCENARIO (the mock writes mock_<scenario> during a drill)
              */
@@ -971,9 +1198,11 @@ export interface components {
             forecast_is_stale: boolean | null;
             /**
              * Is Simulated
-             * @description The source has stored simulated data; null when it has no data
+             * @description The source has stored simulated data
+             * @example true
+             * @example false
              */
-            is_simulated: boolean | null;
+            is_simulated: boolean;
             /**
              * Is Stale
              * @description No data at all, or any kind of data it provides (observed or forecast) is stale
@@ -1012,6 +1241,20 @@ export interface components {
              * Format: date-time
              */
             checked_at: string;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /** Sources */
             sources: components["schemas"]["SourceStatus"][];
             /** Stale Threshold Minutes */
@@ -1042,8 +1285,23 @@ export interface components {
         /** VapidPublicKey */
         VapidPublicKey: {
             /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /**
              * Public Key
              * @description The applicationServerKey for PushManager.subscribe(): base64url, 65-byte uncompressed P-256 point
+             * @example BNXkhwwHDiDEdH3DLSg8C5Agq1zElIvPDXTodZnJW4epEa7scO7TPs3ctVCT0WV05IOZSxOG2dnDSAjI02tML6Q
              */
             public_key: string;
         };
@@ -1190,6 +1448,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Server-sent events: token, done, or error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -1424,6 +1724,12 @@ export interface operations {
             query?: {
                 /** @description How far back to look */
                 hours?: number;
+                /** @description Inclusive UTC start time; overrides hours */
+                since?: string | null;
+                /** @description Inclusive UTC end time */
+                until?: string | null;
+                /** @description Maximum number of score records */
+                limit?: number;
             };
             header?: never;
             path: {

@@ -125,6 +125,7 @@ def test_the_write_endpoints_and_their_operation_ids() -> None:
         ("delete", "/api/v1/push/subscribe"): "unsubscribe_push",
         ("post", "/api/v1/push/test"): "send_test_push",
         ("post", "/api/v1/alerts/{alert_id}/ack"): "ack_alert",
+        ("post", "/api/v1/chat"): "chat",
     }
 
 
@@ -137,8 +138,14 @@ def test_every_write_endpoint_documents_its_body_and_responses(
     assert operation.get("summary"), f"{method} {path}: add a summary"
     assert operation.get("description"), f"{method} {path}: add a docstring"
     assert "requestBody" in operation
-    ok = operation["responses"]["200"]["content"]["application/json"]["schema"]
-    assert ok["$ref"].startswith("#/components/schemas/")
+    if path == "/api/v1/chat":
+        ok = operation["responses"]["200"]["content"]["text/event-stream"]["schema"]
+        assert ok["type"] == "string"
+        unavailable = operation["responses"]["503"]["content"]["application/json"]["schema"]
+        assert unavailable["$ref"].endswith("/ErrorResponse")
+    else:
+        ok = operation["responses"]["200"]["content"]["application/json"]["schema"]
+        assert ok["$ref"].startswith("#/components/schemas/")
     if "{alert_id}" in path:
         not_found = operation["responses"]["404"]["content"]["application/json"]["schema"]
         assert not_found["$ref"].endswith("/ErrorResponse")

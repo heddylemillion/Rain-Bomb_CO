@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.common import ResponseMeta
+
 Tier = Literal["low", "medium", "high"]
 
 
@@ -76,17 +78,22 @@ class RiskComponents(_Open):
 # --- responses -------------------------------------------------------------------------------
 
 
-class RiskSummary(BaseModel):
+class RiskSummary(ResponseMeta):
     """The latest score of one area."""
 
     area_id: int
     name_th: str
     score: int = Field(description="0-100, from the Risk Engine only")
     tier: Tier
-    computed_at: datetime
+    computed_at: datetime = Field(
+        description="When the Risk Engine computed this score",
+        examples=["2026-12-12T08:30:00Z"],
+    )
     valid_for: datetime
     compound_flag: bool = Field(description="High tide and overloaded drains at the same time")
-    is_simulated: bool = Field(description="Built from simulated data: show 'ข้อมูลจำลอง'")
+    is_simulated: bool = Field(
+        description="Built from simulated data: show 'ข้อมูลจำลอง'", examples=[True, False]
+    )
     is_stale: bool = Field(
         description="Show 'ข้อมูลล่าช้า': the score is older than STALE_THRESHOLD_MINUTES, "
         "or some of its inputs were stale"
@@ -105,7 +112,7 @@ class RiskDetail(RiskSummary):
     components: RiskComponents
 
 
-class RiskLatestResponse(BaseModel):
+class RiskLatestResponse(ResponseMeta):
     """The latest score of every area (for the map)."""
 
     checked_at: datetime
@@ -114,22 +121,25 @@ class RiskLatestResponse(BaseModel):
     areas_without_score: list[int] = Field(description="Areas the worker has not scored yet")
 
 
-class RiskHistoryItem(BaseModel):
+class RiskHistoryItem(ResponseMeta):
     """One past score. Its age is expected (it is history), so there is no is_stale here:
     stale_inputs says whether the data was already stale when it was computed."""
 
-    computed_at: datetime
+    computed_at: datetime = Field(
+        description="When the Risk Engine computed this historical score",
+        examples=["2026-12-12T08:30:00Z"],
+    )
     valid_for: datetime
     score: int
     tier: Tier
     compound_flag: bool
-    is_simulated: bool
+    is_simulated: bool = Field(examples=[True, False])
     engine_version: str
     stale_inputs: list[str] = Field(description="Inputs that were stale when it was computed")
     missing_inputs: list[str] = Field(description="Inputs scored with a fallback")
 
 
-class RiskHistory(BaseModel):
+class RiskHistory(ResponseMeta):
     """An area's scores over a time window, oldest first."""
 
     area_id: int

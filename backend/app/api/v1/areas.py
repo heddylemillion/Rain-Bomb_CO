@@ -1,13 +1,14 @@
 """GET /api/v1/areas and /api/v1/areas/{area_id}: tambon boundaries and parameters."""
 
 import json
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, defer
 
-from app.api.deps import AreaIdPath, get_db
+from app.api.deps import AreaIdPath, get_db, get_now
 from app.models import Area
 from app.schemas.areas import (
     AreaCollection,
@@ -23,8 +24,9 @@ router = APIRouter(prefix="/api/v1", tags=["areas"])
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {404: {"model": ErrorResponse}}
 
 
-def _summary(area: Area) -> AreaProperties:
+def _summary(area: Area, now: datetime) -> AreaProperties:
     return AreaProperties(
+        computed_at=now.astimezone(UTC),
         area_id=area.id,
         name_th=area.name_th,
         district_th=area.district_th,
@@ -34,23 +36,33 @@ def _summary(area: Area) -> AreaProperties:
 
 
 @router.get("/areas", response_model=AreaCollection, summary="All areas as GeoJSON")
-def list_areas(db: Annotated[Session, Depends(get_db)]) -> AreaCollection:
+def list_areas(
+    db: Annotated[Session, Depends(get_db)],
+    now: Annotated[datetime, Depends(get_now)],
+) -> AreaCollection:
     """Every tambon with its boundary, for the map. Fixed data: no risk numbers here."""
     rows = db.execute(
         # The boundary is read once, as GeoJSON (not also as the mapped binary geometry).
         select(Area, func.ST_AsGeoJSON(Area.geom)).options(defer(Area.geom)).order_by(Area.id)
     ).all()
+    features = [
+        AreaFeature(
+            type="Feature",
+            id=area.id,
+            geometry=json.loads(geometry),
+            properties=_summary(area, now),
+            computed_at=now.astimezone(UTC),
+            is_simulated=area.is_simulated,
+        )
+        for area, geometry in rows
+    ]
     return AreaCollection(
         type="FeatureCollection",
-        features=[
-            AreaFeature(
-                type="Feature",
-                id=area.id,
-                geometry=json.loads(geometry),
-                properties=_summary(area),
-            )
-            for area, geometry in rows
-        ],
+        computed_at=max(
+            (feature.computed_at for feature in features), default=now.astimezone(UTC)
+        ),
+        is_simulated=any(feature.is_simulated for feature in features),
+        features=features,
     )
 
 
@@ -60,7 +72,11 @@ def list_areas(db: Annotated[Session, Depends(get_db)]) -> AreaCollection:
     responses=_NOT_FOUND,
     summary="One area with its parameters",
 )
-def get_area(area_id: AreaIdPath, db: Annotated[Session, Depends(get_db)]) -> AreaDetail:
+def get_area(
+    area_id: AreaIdPath,
+    db: Annotated[Session, Depends(get_db)],
+    now: Annotated[datetime, Depends(get_now)],
+) -> AreaDetail:
     """A tambon's boundary and the fixed parameters the Risk Engine uses."""
     row = db.execute(
         select(Area, func.ST_AsGeoJSON(Area.geom))
@@ -74,8 +90,10 @@ def get_area(area_id: AreaIdPath, db: Annotated[Session, Depends(get_db)]) -> Ar
         type="Feature",
         id=area.id,
         geometry=json.loads(geometry),
+        computed_at=now.astimezone(UTC),
+        is_simulated=area.is_simulated,
         properties=AreaDetailProperties(
-            **_summary(area).model_dump(),
+            **_summary(area, now).model_dump(),
             cn=area.cn,
             soil_group=area.soil_group,
             elevation_pctile=area.elevation_pctile,

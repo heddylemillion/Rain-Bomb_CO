@@ -1,8 +1,22 @@
 """Schemas shared by several endpoints."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+
+class ResponseMeta(BaseModel):
+    """Provenance shared by JSON responses that contain application data."""
+
+    computed_at: datetime = Field(
+        description="UTC timestamp associated with this data; risk uses the stored score time",
+        examples=["2026-12-12T08:30:00Z"],
+    )
+    is_simulated: bool = Field(
+        description="True when the represented data is simulated",
+        examples=[True, False],
+    )
 
 
 class ErrorResponse(BaseModel):

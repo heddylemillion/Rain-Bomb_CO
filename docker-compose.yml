@@ -41,7 +41,11 @@ services:
       # on a unix socket only, so this cannot pass before the extensions exist.
       # Health checks here run every start_interval until the service is healthy, then
       # every interval; the long interval keeps `docker compose logs` readable.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1'",
+        ]
       interval: 30s
       timeout: 3s
       retries: 5

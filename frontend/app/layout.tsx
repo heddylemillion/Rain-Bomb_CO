@@ -50,6 +50,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Link>
             <nav aria-label={t("nav.label")} className="flex flex-wrap items-center gap-2">
               <Link
+                href="/chat"
+                className="inline-flex min-h-11 items-center px-2 font-bold underline underline-offset-4"
+              >
+                {t("nav.chat")}
+              </Link>
+              <Link
                 href="/alerts"
                 className="inline-flex min-h-11 items-center px-2 font-bold underline underline-offset-4"
               >

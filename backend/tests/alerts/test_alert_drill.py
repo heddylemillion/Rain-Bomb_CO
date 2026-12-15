@@ -185,4 +185,8 @@ def test_a_subscription_the_push_service_dropped_is_removed_during_the_drill(
     gone = client.request(
         "DELETE", "/api/v1/push/subscribe", json={"endpoint": endpoint("expired-phone")}
     )
-    assert gone.json() == {"deleted": False}
+    assert gone.json() == {
+        "deleted": False,
+        "computed_at": "2026-12-09T10:07:00Z",
+        "is_simulated": False,
+    }

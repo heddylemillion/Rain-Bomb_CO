@@ -1,15 +1,13 @@
 {
   "type": "FeatureCollection",
-  "name": "pilot_tambon",
-  "note": "ASSUMPTION: fictional sample data for development only. Both areas lie in open water in the Gulf of Thailand and every attribute is made up. Replace this file with the real pilot tambons before any real use.",
   "features": [
     {
       "type": "Feature",
       "properties": {
         "id": 990101,
-        "name_th": "ตำบลสมมติหนึ่ง",
-        "district_th": "อำเภอสมมติ",
-        "province_th": "จังหวัดสมมติ",
+        "name_th": "พื้นที่ทดสอบ 1 (ใกล้วัดบางเตยใน)",
+        "district_th": "อำเภอสามโคก",
+        "province_th": "จังหวัดปทุมธานี",
         "land_use": "residential",
         "soil_group": "C",
         "elevation_pctile": 0.15,
@@ -24,11 +22,26 @@
         "type": "Polygon",
         "coordinates": [
           [
-            [100.6, 13.2],
-            [100.63, 13.2],
-            [100.63, 13.23],
-            [100.6, 13.23],
-            [100.6, 13.2]
+            [
+              100.52085,
+              14.06868
+            ],
+            [
+              100.51159,
+              14.068738
+            ],
+            [
+              100.511531,
+              14.0597
+            ],
+            [
+              100.52079,
+              14.059642
+            ],
+            [
+              100.52085,
+              14.06868
+            ]
           ]
         ]
       }
@@ -37,15 +50,15 @@
       "type": "Feature",
       "properties": {
         "id": 990102,
-        "name_th": "ตำบลสมมติสอง",
-        "district_th": "อำเภอสมมติ",
-        "province_th": "จังหวัดสมมติ",
-        "land_use": "row_crops",
-        "soil_group": "B",
-        "elevation_pctile": 0.45,
-        "drain_capacity_mm_hr": 25.0,
-        "bank_height_m": 2.5,
-        "exposure": 0.4,
+        "name_th": "พื้นที่ทดสอบ 2 (ใกล้โรงเรียนโชคชัยรังสิต)",
+        "district_th": "อำเภอธัญบุรี",
+        "province_th": "จังหวัดปทุมธานี",
+        "land_use": "residential",
+        "soil_group": "C",
+        "elevation_pctile": 0.15,
+        "drain_capacity_mm_hr": 40.0,
+        "bank_height_m": 1.8,
+        "exposure": 0.8,
         "tide_station_id": null,
         "canal_station_id": null,
         "is_simulated": true
@@ -54,11 +67,26 @@
         "type": "Polygon",
         "coordinates": [
           [
-            [100.63, 13.2],
-            [100.66, 13.2],
-            [100.66, 13.23],
-            [100.63, 13.23],
-            [100.63, 13.2]
+            [
+              100.669851,
+              13.999047
+            ],
+            [
+              100.660594,
+              13.999111
+            ],
+            [
+              100.66053,
+              13.990073
+            ],
+            [
+              100.669785,
+              13.990009
+            ],
+            [
+              100.669851,
+              13.999047
+            ]
           ]
         ]
       }

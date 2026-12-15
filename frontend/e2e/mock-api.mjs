@@ -69,7 +69,15 @@ function subscribe(body) {
   if (ids.length === 0 || !ids.every((id) => Number.isInteger(id) && AREA_DETAILS[id])) {
     return invalid("area_ids", "unknown or missing area ids");
   }
-  return [200, { area_ids: [...new Set(ids)].sort((a, b) => a - b), created: true }];
+  return [
+    200,
+    {
+      area_ids: [...new Set(ids)].sort((a, b) => a - b),
+      created: true,
+      computed_at: NOW,
+      is_simulated: false,
+    },
+  ];
 }
 
 function route(method, path, headers, body) {
@@ -85,20 +93,48 @@ function route(method, path, headers, body) {
     if (method !== "POST") return [405, { detail: "Method Not Allowed" }];
     const id = Number(ack[1]);
     if (!ACTIVE_ALERTS.items.some((alert) => alert.id === id)) return [404, { detail: `alert ${id} is not active` }];
+    const alert = ACTIVE_ALERTS.items.find((item) => item.id === id);
     const recorded = typeof body?.endpoint === "string" && body.endpoint.length > 0;
-    return [200, { alert_id: id, recorded, acked_at: recorded ? NOW : null }];
+    return [
+      200,
+      {
+        alert_id: id,
+        recorded,
+        acked_at: recorded ? NOW : null,
+        computed_at: alert.computed_at,
+        is_simulated: alert.is_simulated,
+      },
+    ];
   }
 
-  if (path === "/api/v1/push/vapid-public-key" && method === "GET") return [200, { public_key: E2E_VAPID_PUBLIC_KEY }];
+  if (path === "/api/v1/push/vapid-public-key" && method === "GET") {
+    return [
+      200,
+      {
+        public_key: E2E_VAPID_PUBLIC_KEY,
+        computed_at: NOW,
+        is_simulated: false,
+      },
+    ];
+  }
   if (path === "/api/v1/push/subscribe") {
     if (method === "POST") return subscribe(body);
-    if (method === "DELETE") return [200, { deleted: typeof body?.endpoint === "string" }];
+    if (method === "DELETE") {
+      return [
+        200,
+        {
+          deleted: typeof body?.endpoint === "string",
+          computed_at: NOW,
+          is_simulated: false,
+        },
+      ];
+    }
     return [405, { detail: "Method Not Allowed" }];
   }
   if (path === "/api/v1/push/test") {
     if (method !== "POST") return [405, { detail: "Method Not Allowed" }];
     if (typeof body?.endpoint !== "string") return invalid("endpoint", "Field required");
-    return [200, { sent_at: NOW }];
+    return [200, { sent_at: NOW, computed_at: NOW, is_simulated: false }];
   }
 
   if (method !== "GET") return [405, { detail: "Method Not Allowed" }];

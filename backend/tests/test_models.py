@@ -176,7 +176,7 @@ def test_risk_score_components_come_back_as_they_were_stored(session: Session) -
 # --- alert, push_subscription, alert_ack ----------------------------------------------
 
 
-@pytest.mark.parametrize("bad_value", [{"status": "done"}, {"tier": "low"}])
+@pytest.mark.parametrize("bad_value", [{"status": "invalid_xyz"}, {"tier": "low"}])
 def test_alert_rejects_an_unknown_status_or_a_tier_that_never_alerts(
     session: Session, bad_value: dict[str, Any]
 ) -> None:
@@ -185,6 +185,16 @@ def test_alert_rejects_an_unknown_status_or_a_tier_that_never_alerts(
     session.flush()
 
     _rejected(session, _alert(score, **bad_value))
+
+
+def test_alert_accepts_pending_review_status(session: Session) -> None:
+    score = _risk_score()
+    session.add(score)
+    session.flush()
+    alert = _alert(score, status="pending_review")
+    session.add(alert)
+    session.flush()
+    assert alert.status == "pending_review"
 
 
 def test_push_subscription_endpoint_is_unique(db_session: Session) -> None:

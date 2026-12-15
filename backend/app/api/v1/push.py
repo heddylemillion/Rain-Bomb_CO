@@ -77,12 +77,17 @@ def _invalid(field: str, message: str) -> HTTPException:
 )
 def get_vapid_public_key(
     keys: Annotated[VapidKeys | None, Depends(get_vapid_keys)],
+    now: Annotated[datetime, Depends(get_now)],
 ) -> VapidPublicKey:
     """The VAPID public key a browser passes as `applicationServerKey`. 503 when Web Push is
     not configured on the server (the page should say notifications are unavailable)."""
     if keys is None:
         raise HTTPException(status_code=503, detail=PUSH_OFF)
-    return VapidPublicKey(public_key=keys.public_key)
+    return VapidPublicKey(
+        public_key=keys.public_key,
+        computed_at=now,
+        is_simulated=False,
+    )
 
 
 @router.post(
@@ -129,7 +134,12 @@ def subscribe_push(
         )
     )
     db.commit()
-    return PushSubscribeResponse(area_ids=area_ids, created=not existed)
+    return PushSubscribeResponse(
+        area_ids=area_ids,
+        created=not existed,
+        computed_at=now,
+        is_simulated=False,
+    )
 
 
 @router.delete(
@@ -140,6 +150,7 @@ def subscribe_push(
 def unsubscribe_push(
     request: PushEndpointRequest,
     db: Annotated[Session, Depends(get_db)],
+    now: Annotated[datetime, Depends(get_now)],
 ) -> PushUnsubscribeResponse:
     """Delete the subscription with this endpoint. Safe to repeat: `deleted` is false when
     there was none."""
@@ -149,7 +160,11 @@ def unsubscribe_push(
         .returning(PushSubscription.id)
     ).all()
     db.commit()
-    return PushUnsubscribeResponse(deleted=bool(result))
+    return PushUnsubscribeResponse(
+        deleted=bool(result),
+        computed_at=now,
+        is_simulated=False,
+    )
 
 
 @router.post(
@@ -201,4 +216,4 @@ def send_test_push(
         raise HTTPException(
             status_code=502, detail=f"the push service refused the test push ({reason})"
         )
-    return PushTestResponse(sent_at=now)
+    return PushTestResponse(sent_at=now, computed_at=now, is_simulated=False)

@@ -7,8 +7,17 @@ function feature(id: number, name: string, is_simulated = true): AreaFeature {
   return {
     type: "Feature",
     id,
+    computed_at: "2026-12-09T10:07:00Z",
+    is_simulated,
     geometry: { type: "MultiPolygon", coordinates: [] },
-    properties: { area_id: id, name_th: name, district_th: "d", province_th: "p", is_simulated },
+    properties: {
+      area_id: id,
+      computed_at: "2026-12-09T10:07:00Z",
+      name_th: name,
+      district_th: "d",
+      province_th: "p",
+      is_simulated,
+    },
   };
 }
 
@@ -31,11 +40,27 @@ function score(area_id: number, value: number, tier: RiskSummary["tier"], extra:
 }
 
 function collection(...features: AreaFeature[]): AreaCollection {
-  return { type: "FeatureCollection", features };
+  return {
+    type: "FeatureCollection",
+    computed_at: features.length ? features[0].computed_at : "2026-12-09T10:07:00Z",
+    is_simulated: features.some((area) => area.is_simulated),
+    features,
+  };
 }
 
 function latest(items: RiskSummary[], areas_without_score: number[] = []): RiskLatestResponse {
-  return { checked_at: "2026-12-09T10:07:00Z", stale_threshold_minutes: 90, items, areas_without_score };
+  return {
+    checked_at: "2026-12-09T10:07:00Z",
+    stale_threshold_minutes: 90,
+    computed_at: items.reduce<string>(
+      (latestAt, item) =>
+        item.computed_at > latestAt ? item.computed_at : latestAt,
+      items[0]?.computed_at ?? "2026-12-09T10:07:00Z",
+    ),
+    is_simulated: items.some((item) => item.is_simulated),
+    items,
+    areas_without_score,
+  };
 }
 
 describe("joinAreas", () => {

@@ -27,6 +27,8 @@ def test_an_ack_from_a_subscribed_device_is_recorded_once(
         "alert_id": alert.id,
         "recorded": True,
         "acked_at": "2026-12-09T10:07:00Z",
+        "computed_at": "2026-12-09T10:07:00Z",
+        "is_simulated": True,
     }
     again = client.post(url, json={"endpoint": endpoint("phone")})
     assert again.json() == first.json()  # idempotent
@@ -41,7 +43,13 @@ def test_an_ack_without_a_known_subscription_is_accepted_but_not_recorded(
     for payload in (None, {}, {"endpoint": None}, {"endpoint": endpoint("stranger")}):
         response = client.post(f"/api/v1/alerts/{alert.id}/ack", json=payload)
         assert response.status_code == 200, response.text
-        assert response.json() == {"alert_id": alert.id, "recorded": False, "acked_at": None}
+        assert response.json() == {
+            "alert_id": alert.id,
+            "recorded": False,
+            "acked_at": None,
+            "computed_at": "2026-12-09T10:07:00Z",
+            "is_simulated": True,
+        }
     assert acks(seeded) == []
 
 

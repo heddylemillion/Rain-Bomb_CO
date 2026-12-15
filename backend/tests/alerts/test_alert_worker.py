@@ -128,7 +128,7 @@ class NoSession:
 def test_a_dispatch_run_is_skipped_while_the_schema_is_behind(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0002", "0003"))
+    monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0002", "0004"))
     called: list[object] = []
     monkeypatch.setattr(scheduler, "dispatch", lambda *a, **k: called.append(a))
     assert scheduler.run_scheduled_dispatch(FakeSender(), _settings()) == "schema_behind"
@@ -139,7 +139,7 @@ def test_a_dispatch_run_is_skipped_while_the_schema_is_behind(
 def test_a_crashing_dispatch_run_is_logged_and_the_next_one_still_runs(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0003", "0003"))
+    monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0004", "0004"))
     monkeypatch.setattr(scheduler, "get_sessionmaker", lambda: lambda: NoSession())
 
     def crash(*_args: object, **_kwargs: object) -> None:
@@ -152,7 +152,7 @@ def test_a_crashing_dispatch_run_is_logged_and_the_next_one_still_runs(
 
 
 def test_a_dispatch_run_passes_the_sender_and_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0003", "0003"))
+    monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0004", "0004"))
     monkeypatch.setattr(scheduler, "get_sessionmaker", lambda: lambda: NoSession())
     seen: dict[str, object] = {}
 

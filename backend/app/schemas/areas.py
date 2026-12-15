@@ -1,18 +1,22 @@
 """Areas (tambons) as GeoJSON: the map's boundaries and each area's fixed parameters."""
 
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from app.schemas.common import MultiPolygon
+from app.schemas.common import MultiPolygon, ResponseMeta
 
 
-class AreaProperties(BaseModel):
+class AreaProperties(ResponseMeta):
+    computed_at: datetime = Field(examples=["2026-12-12T08:30:00Z"])
     area_id: int = Field(description="Tambon code (same as the feature id)")
     name_th: str
     district_th: str
     province_th: str
-    is_simulated: bool = Field(description="Invented sample data, not a real tambon")
+    is_simulated: bool = Field(
+        description="Invented sample data, not a real tambon", examples=[True, False]
+    )
 
 
 class AreaDetailProperties(AreaProperties):
@@ -26,26 +30,24 @@ class AreaDetailProperties(AreaProperties):
     canal_station_id: str | None = Field(description="Nearest canal gauge, if known")
 
 
-class AreaFeature(BaseModel):
+class AreaFeature(ResponseMeta):
     """One area as a GeoJSON Feature."""
 
+    computed_at: datetime = Field(examples=["2026-12-12T08:30:00Z"])
     type: Literal["Feature"]
     id: int
     geometry: MultiPolygon
     properties: AreaProperties
 
 
-class AreaCollection(BaseModel):
+class AreaCollection(ResponseMeta):
     """Every area as a GeoJSON FeatureCollection (ready for MapLibre)."""
 
     type: Literal["FeatureCollection"]
     features: list[AreaFeature]
 
 
-class AreaDetail(BaseModel):
+class AreaDetail(AreaFeature):
     """One area as a GeoJSON Feature, with its parameters."""
 
-    type: Literal["Feature"]
-    id: int
-    geometry: MultiPolygon
     properties: AreaDetailProperties

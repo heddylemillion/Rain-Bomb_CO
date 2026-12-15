@@ -31,7 +31,9 @@ from typing import Literal
 from app.services.risk_engine.types import Tier
 
 AlertTier = Literal["medium", "high"]
-AlertStatus = Literal["pending_review", "sent", "cancelled", "expired"]
+AlertStatus = Literal[
+    "pending", "acknowledged", "expired", "pending_review", "sent", "cancelled"
+]
 NewAlertStatus = Literal["pending_review", "sent"]
 DeliveryStatus = Literal["sent", "failed", "gone"]
 ReviewReason = Literal["approval_required", "stale_inputs", "missing_inputs"]

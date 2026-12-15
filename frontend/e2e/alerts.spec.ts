@@ -24,7 +24,12 @@ import {
 async function serveRealDataAlert(page: Page) {
   await page.route("**/api/v1/alerts/active", (route) =>
     route.fulfill({
-      json: { checked_at: ACTIVE_ALERTS.checked_at, items: [{ ...ADVANCE_ALERT, is_simulated: false, is_stale: false }] },
+      json: {
+        ...ACTIVE_ALERTS,
+        computed_at: ADVANCE_ALERT.computed_at,
+        is_simulated: false,
+        items: [{ ...ADVANCE_ALERT, is_simulated: false, is_stale: false }],
+      },
     }),
   );
 }
@@ -137,7 +142,10 @@ test.describe("urgent alert", () => {
     await page.route("**/api/v1/alerts/active", async (route) => {
       served += 1;
       if (pushed) await route.fallback();
-      else await route.fulfill({ json: { checked_at: ACTIVE_ALERTS.checked_at, items: [] } });
+      else
+        await route.fulfill({
+          json: { ...ACTIVE_ALERTS, computed_at: ACTIVE_ALERTS.checked_at, is_simulated: false, items: [] },
+        });
     });
     await page.goto("/");
     await expect.poll(() => served).toBeGreaterThan(0);
