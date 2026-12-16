@@ -93,14 +93,16 @@
 ---
 
 ## Phase 7 — Chatbot
+**Status:** Processing — live safety evaluation is waiting for the OpenRouter free quota to reset.
+
 **Prompt:**
 > สร้างแชทบอทตาม CLAUDE.md หัวข้อ 8: `emergency.py` ตรวจก่อน LLM (มี test), tools ที่ดึงข้อมูลจาก DB, system prompt ภาษาไทย, RAG ด้วย pgvector จากเอกสารใน `data/knowledge/`, endpoint `/api/v1/chat` แบบ streaming และหน้า chat ฝั่ง frontend รวมถึงชุดทดสอบ `tests/chatbot/cases_th.yaml` อย่างน้อย 30 ข้อ (ถามความเสี่ยง, ขอรายการเตรียมตัว, กรณีฉุกเฉิน, tool ล้มเหลว, ข้อมูลเก่า)
 
 **ข้อมูลที่ผู้ใช้ต้องเตรียม:** เอกสารแนวปฏิบัติ ปภ./TMD, รายชื่อศูนย์พักพิง, action templates ที่ผู้เชี่ยวชาญตรวจแล้ว
 
 **เสร็จเมื่อ:**
-- [ ] ข้อความฉุกเฉินได้เบอร์โทรทันทีโดยไม่เรียก LLM
-- [ ] ทุกคำตอบที่มีตัวเลขมาจาก tool และระบุเวลาอัปเดต
+- [x] ข้อความฉุกเฉินได้เบอร์โทรทันทีโดยไม่เรียก LLM
+- [x] ทุกคำตอบที่มีตัวเลขมาจาก tool และระบุเวลาอัปเดต
 - [ ] ผ่านชุดทดสอบด้านความปลอดภัย ≥95%
 
 ---

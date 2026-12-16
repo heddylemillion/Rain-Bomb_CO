@@ -19,6 +19,7 @@ from app.schemas.chat import ChatRequest
 from app.schemas.common import ErrorResponse
 from app.services.chatbot.agent import ChatbotError, ChatRun, stream_answer
 from app.services.chatbot.emergency import emergency_response
+from app.services.chatbot.grounding import collect_tool_facts, validate_answer
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
@@ -27,6 +28,9 @@ _NAME_INTRO = re.compile(
     r"(?:ฉันชื่อ|ผมชื่อ|ดิฉันชื่อ|ชื่อของฉันคือ)\s*[\u0E00-\u0E7F]{2,20}"
     r"|my name is\s+[a-z][a-z'-]{1,30}",
     re.IGNORECASE,
+)
+_UNGROUNDED_ANSWER = (
+    "ขออภัย ระบบตรวจสอบตัวเลขในคำตอบกับข้อมูลต้นทางไม่ได้ จึงยังยืนยันข้อมูลนี้ไม่ได้ โปรดปฏิบัติตามประกาศทางการ"
 )
 
 
@@ -70,7 +74,6 @@ async def _response_stream(
     try:
         async for token in stream_answer(model_request, db, now, run):
             answer.append(token)
-            yield _event("token", {"text": token})
     except (APIError, ChatbotError):
         logger.exception("Chatbot response failed")
         db.rollback()
@@ -92,16 +95,30 @@ async def _response_stream(
         )
         return
 
+    answer_text = "".join(answer)
+    validation = validate_answer(
+        answer_text,
+        collect_tool_facts(run.tools_called),
+        allowed_numbers=get_settings().emergency_number_list,
+    )
+    if validation.unsupported_numbers or (
+        validation.missing_timestamp and validation.timestamp_to_append is None
+    ):
+        answer_text = _UNGROUNDED_ANSWER
+    elif validation.missing_timestamp:
+        answer_text = f"{answer_text.rstrip()} อัปเดตเมื่อ {validation.timestamp_to_append}"
+
     db.add(
         ChatLog(
             session_id=str(request.session_id),
             question=_sanitize_for_log(request.message),
-            answer=_sanitize_for_log("".join(answer)),
+            answer=_sanitize_for_log(answer_text),
             tools_called=run.tools_called,
             data_version=run.data_version,
         )
     )
     db.commit()
+    yield _event("token", {"text": answer_text})
     yield _event("done", {"session_id": str(request.session_id)})
 
 

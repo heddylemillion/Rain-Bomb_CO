@@ -369,6 +369,11 @@ cd backend
 uv run ruff check . && uv run mypy app
 uv run pytest -q
 
+# Chatbot safety evaluation (deterministic CI; writes backend/reports/safety_eval.md)
+uv run pytest -q tests/chatbot
+# Live OpenRouter evaluation (requires OPENROUTER_API_KEY and OPENROUTER_MODEL)
+uv run pytest -q tests/chatbot -m live
+
 # Frontend
 cd frontend
 pnpm lint && pnpm typecheck && pnpm test
