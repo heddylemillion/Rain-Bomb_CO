@@ -2,23 +2,16 @@
 
 import { useState } from "react";
 
+import { SimulatedBadge } from "@/components/SimulatedBadge";
 import { browserApi } from "@/lib/browser-api";
-import type { AdminMetrics, AdminReportList } from "@/lib/api";
+import type { AdminMetrics, AdminPendingAlerts, AdminReportList } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
-
-interface PendingAlert {
-  id: number;
-  area_id: number;
-  risk_score_id: number;
-  tier: string;
-  message_th: string;
-  created_at: string;
-}
 
 export function AdminDashboard() {
   const [token, setToken] = useState("");
   const [status, setStatus] = useState("");
-  const [pending, setPending] = useState<PendingAlert[]>([]);
+  const [pending, setPending] = useState<AdminPendingAlerts["items"]>([]);
   const [reports, setReports] = useState<AdminReportList | null>(null);
   const [metrics, setMetrics] = useState<AdminMetrics | null>(null);
 
@@ -41,11 +34,11 @@ export function AdminDashboard() {
   async function load(accessToken: string) {
     try {
       const [pendingRows, reportRows, metricsRows] = await Promise.all([
-        browserApi().getPendingAdminAlerts(accessToken) as unknown as Promise<PendingAlert[]>,
+        browserApi().getPendingAdminAlerts(accessToken),
         browserApi().getAdminReports(accessToken),
         browserApi().getAdminMetrics(accessToken),
       ]);
-      setPending(pendingRows);
+      setPending(pendingRows.items);
       setReports(reportRows);
       setMetrics(metricsRows);
     } catch {
@@ -117,6 +110,8 @@ export function AdminDashboard() {
               <article key={alert.id} className="rounded border p-3">
                 <p className="font-bold">#{alert.id} · {alert.tier} · {t("admin.alertArea")} {alert.area_id}</p>
                 <p>{alert.message_th}</p>
+                <p>{t("common.updatedAt", { time: formatDateTime(alert.computed_at) })}</p>
+                <SimulatedBadge simulated={alert.is_simulated} />
                 <div className="mt-2 flex gap-2">
                   <button type="button" onClick={() => void act("approve", alert.id)} className="min-h-11 rounded bg-green-800 px-4 font-bold text-white">
                     {t("admin.approve")}
@@ -142,6 +137,7 @@ export function AdminDashboard() {
             {reports.items.map((report) => (
               <article key={report.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-3">
                 <p>#{report.id} · {t("admin.alertArea")} {report.area_id} · {report.flooded ? t("report.flooded") : t("report.notFlooded")}</p>
+                <p>{t("common.updatedAt", { time: formatDateTime(report.computed_at) })}</p>
                 {report.verified ? (
                   <span className="font-bold">{t("admin.verified")}</span>
                 ) : (
@@ -157,6 +153,11 @@ export function AdminDashboard() {
       {metrics && (
         <section className="grid gap-3 rounded-lg border border-slate-300 bg-white p-4 sm:grid-cols-2">
           <h2 className="text-xl font-bold sm:col-span-2">{t("admin.metrics")}</h2>
+          <p className="text-sm sm:col-span-2">{t("admin.metricsNote")}</p>
+          <div className="flex items-center gap-2 text-sm sm:col-span-2">
+            <span>{t("common.updatedAt", { time: formatDateTime(metrics.computed_at) })}</span>
+            <SimulatedBadge simulated={metrics.is_simulated} />
+          </div>
           <p>{t("admin.reportCount")}: <strong>{metrics.report_count}</strong></p>
           <p>{t("admin.verifiedCount")}: <strong>{metrics.verified_report_count}</strong></p>
           <p>{t("admin.hitRate")}: <strong>{Math.round(metrics.hit_rate * 100)}%</strong></p>

@@ -106,7 +106,7 @@ def test_an_urgent_push_is_high_urgency_needs_interaction_and_is_labelled_simula
     assert payload["computed_at"] == "2026-12-09T10:07:00Z"
     # Iron rule 2: the simulated label is on the notification itself.
     assert payload["title"].startswith(LABEL)
-    assert "ตำบลสมมติหนึ่ง" in payload["title"]
+    assert "พื้นที่ทดสอบ 1 (ใกล้วัดบางเตยใน)" in payload["title"]
     assert payload["body"] == LABEL + "ย้ายของขึ้นที่สูง"
 
 

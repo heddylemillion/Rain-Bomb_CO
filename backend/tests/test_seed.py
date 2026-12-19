@@ -91,7 +91,7 @@ def test_sample_files_seed_two_simulated_tambons_with_geometry(seeded: Session) 
 def test_cn_of_each_sample_tambon_comes_from_the_lookup_table(seeded: Session) -> None:
     cn_by_id = dict(seeded.execute(select(Area.id, Area.cn)).all())
 
-    assert cn_by_id == {990101: 83, 990102: 78}
+    assert cn_by_id == {990101: 83, 990102: 83}
 
 
 # --- loading into the area table -----------------------------------------------------

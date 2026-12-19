@@ -7,11 +7,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.config import get_settings
-from app.models import Alert, CommunityReport
+from app.models import Alert, Area, CommunityReport
 from app.schemas.reports import CommunityReportResponse
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
@@ -34,10 +35,20 @@ async def create_report(
     if (lat is None) != (lon is None):
         raise HTTPException(status_code=422, detail="lat and lon must be supplied together")
 
+    if db.get(Area, area_id) is None:
+        raise HTTPException(status_code=404, detail="area not found")
+
     if alert_id is not None:
         alert = db.get(Alert, alert_id)
-        if alert is None or alert.area_id != area_id:
-            raise HTTPException(status_code=422, detail="alert_id does not belong to area_id")
+        if (
+            alert is None
+            or alert.area_id != area_id
+            or alert.status not in ("sent", "acknowledged")
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="alert_id must be an active alert for the selected area",
+            )
     else:
         alert_id = db.scalar(
             select(Alert.id)
@@ -47,6 +58,7 @@ async def create_report(
         )
 
     photo_url: str | None = None
+    photo_path: Path | None = None
     if photo is not None:
         if photo.content_type not in ALLOWED_TYPES:
             raise HTTPException(status_code=422, detail="photo must be JPEG, PNG or WebP")
@@ -61,7 +73,8 @@ async def create_report(
         upload_dir = Path(get_settings().report_upload_dir)
         upload_dir.mkdir(parents=True, exist_ok=True)
         filename = f"{secrets.token_hex(16)}{suffix}"
-        (upload_dir / filename).write_bytes(content)
+        photo_path = upload_dir / filename
+        photo_path.write_bytes(content)
         photo_url = f"/uploads/{filename}"
 
     report = CommunityReport(
@@ -75,7 +88,13 @@ async def create_report(
         verified=False,
     )
     db.add(report)
-    db.commit()
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        if photo_path is not None:
+            photo_path.unlink(missing_ok=True)
+        raise
     db.refresh(report)
     return CommunityReportResponse(
         id=report.id,
@@ -88,4 +107,6 @@ async def create_report(
         lon=float(report.lon) if report.lon is not None else None,
         created_at=report.created_at,
         verified=report.verified,
+        computed_at=report.created_at,
+        is_simulated=False,
     )

@@ -229,9 +229,27 @@
             ],
             "title": "Approved By"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "status": {
             "anyOf": [
@@ -257,6 +275,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "id"
         ],
         "title": "AdminActionResponse",
@@ -294,9 +314,27 @@
             "title": "Access Token",
             "type": "string"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "role": {
             "title": "Role",
@@ -310,6 +348,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "access_token",
           "email",
           "role"
@@ -334,19 +374,41 @@
             ],
             "title": "Average Ack Minutes"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "false_alarm_rate": {
+            "description": "Share of linked verified reports that report no flooding",
             "title": "False Alarm Rate",
             "type": "number"
           },
           "flooded_report_count": {
+            "description": "Verified flooded reports linked to an alert that was sent",
             "title": "Flooded Report Count",
             "type": "integer"
           },
           "hit_rate": {
+            "description": "Share of linked verified reports that confirm flooding",
             "title": "Hit Rate",
             "type": "number"
           },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
           "not_flooded_report_count": {
+            "description": "Verified not-flooded reports linked to an alert that was sent",
             "title": "Not Flooded Report Count",
             "type": "integer"
           },
@@ -360,6 +422,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "report_count",
           "verified_report_count",
           "flooded_report_count",
@@ -370,6 +434,105 @@
           "average_ack_minutes"
         ],
         "title": "AdminMetrics",
+        "type": "object"
+      },
+      "AdminPendingAlert": {
+        "properties": {
+          "area_id": {
+            "title": "Area Id",
+            "type": "integer"
+          },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "message_th": {
+            "title": "Message Th",
+            "type": "string"
+          },
+          "risk_score_id": {
+            "title": "Risk Score Id",
+            "type": "integer"
+          },
+          "tier": {
+            "enum": [
+              "medium",
+              "high"
+            ],
+            "title": "Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "computed_at",
+          "is_simulated",
+          "id",
+          "area_id",
+          "risk_score_id",
+          "tier",
+          "message_th",
+          "created_at"
+        ],
+        "title": "AdminPendingAlert",
+        "type": "object"
+      },
+      "AdminPendingAlerts": {
+        "properties": {
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPendingAlert"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "computed_at",
+          "is_simulated",
+          "items"
+        ],
+        "title": "AdminPendingAlerts",
         "type": "object"
       },
       "AdminReportItem": {
@@ -388,6 +551,15 @@
           "area_id": {
             "title": "Area Id",
             "type": "integer"
+          },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
           },
           "created_at": {
             "format": "date-time",
@@ -412,6 +584,15 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "lat": {
             "anyOf": [
@@ -452,6 +633,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "id",
           "area_id",
           "alert_id",
@@ -468,6 +651,24 @@
       },
       "AdminReportList": {
         "properties": {
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AdminReportItem"
@@ -477,6 +678,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "items"
         ],
         "title": "AdminReportList",
@@ -1010,6 +1213,15 @@
             "title": "Area Id",
             "type": "integer"
           },
+          "computed_at": {
+            "description": "UTC timestamp associated with this data; risk uses the stored score time",
+            "examples": [
+              "2026-12-12T08:30:00Z"
+            ],
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1033,6 +1245,15 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "is_simulated": {
+            "description": "True when the represented data is simulated",
+            "examples": [
+              true,
+              false
+            ],
+            "title": "Is Simulated",
+            "type": "boolean"
           },
           "lat": {
             "anyOf": [
@@ -1073,6 +1294,8 @@
           }
         },
         "required": [
+          "computed_at",
+          "is_simulated",
           "id",
           "area_id",
           "alert_id",
@@ -2303,12 +2526,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  "title": "Response Pending Alerts",
-                  "type": "array"
+                  "$ref": "#/components/schemas/AdminPendingAlerts"
                 }
               }
             },
@@ -2599,9 +2817,6 @@
         "responses": {
           "200": {
             "content": {
-              "application/json": {
-                "schema": {}
-              },
               "text/csv": {
                 "schema": {
                   "type": "string"

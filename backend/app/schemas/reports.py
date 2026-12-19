@@ -2,10 +2,10 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from app.schemas.common import ResponseMeta
 
 
-class CommunityReportResponse(BaseModel):
+class CommunityReportResponse(ResponseMeta):
     id: int
     area_id: int
     alert_id: int | None
@@ -22,5 +22,5 @@ class AdminReportItem(CommunityReportResponse):
     pass
 
 
-class AdminReportList(BaseModel):
+class AdminReportList(ResponseMeta):
     items: list[AdminReportItem]

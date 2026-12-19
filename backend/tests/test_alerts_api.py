@@ -72,7 +72,7 @@ def test_only_sent_alerts_are_active_newest_first(client: TestClient, seeded: Se
     assert [item["id"] for item in items] == [newer.id, older.id]
     first = items[0]
     assert first["area_id"] == 990102
-    assert first["name_th"] == "ตำบลสมมติสอง"
+    assert first["name_th"] == "พื้นที่ทดสอบ 2 (ใกล้โรงเรียนโชคชัยรังสิต)"
     assert first["tier"] == "medium"
     assert first["message_th"] == "ทดสอบ"
     assert first["sent_at"] == _iso(API_NOW - timedelta(minutes=2))

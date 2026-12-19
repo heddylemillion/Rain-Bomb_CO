@@ -345,6 +345,7 @@ cd ../frontend && pnpm gen:api       # lib/openapi.json → lib/api-schema.d.ts 
 
 - `POST /api/v1/reports` รับ multipart form: `area_id`, `flooded`, `depth_cm?`, `lat?`, `lon?`, `alert_id?`, `photo?`
 - พิกัดถูกปัดเป็นทศนิยม 3 ตำแหน่งและต้องส่ง `lat/lon` พร้อมกัน รูปสูงสุด 5 MB รองรับ JPEG, PNG, WebP
+- `area_id` ต้องมีอยู่จริง; `alert_id` ต้องเป็น alert ที่ส่งแล้วของพื้นที่เดียวกัน
 - `POST /api/v1/admin/login` รับ `email/password` แล้วคืน Bearer JWT
 - `GET /api/v1/admin/alerts/pending`
 - `POST /api/v1/admin/alerts/{alert_id}/approve`
@@ -353,6 +354,11 @@ cd ../frontend && pnpm gen:api       # lib/openapi.json → lib/api-schema.d.ts 
 - `POST /api/v1/admin/reports/{report_id}/verify`
 - `GET /api/v1/admin/reports/export` ดาวน์โหลดเฉพาะรายงานที่ verified เป็น CSV
 - `GET /api/v1/admin/metrics`
+
+JSON responses ของ report และ admin มี `computed_at` กับ `is_simulated` เช่นเดียวกับ endpoint อื่น
+`flooded_report_count`, `not_flooded_report_count`, hit rate และ false-alarm rate ใช้เฉพาะรายงานที่
+verify แล้วและผูกกับ alert ที่ส่งแล้ว; ack rate คำนวณจากคู่ alert–subscription ที่ push ส่งสำเร็จและได้รับ
+การรับทราบ `is_simulated` ของ metrics เป็นจริงเมื่อข้อมูลที่นำมาคำนวณมี alert จากคะแนนจำลอง.
 
 ทุก endpoint `/api/v1/admin/*` ยกเว้น `/login` ต้องส่ง `Authorization: Bearer <token>` สร้างบัญชีด้วย:
 

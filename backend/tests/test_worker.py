@@ -63,6 +63,53 @@ def test_once_runs_a_single_cycle_and_exits(test_engine: Engine) -> None:
     assert "scenario rain_bomb" in output
 
 
+def test_once_with_rain_bomb_scores_seeded_areas_high(test_engine: Engine) -> None:
+    from conftest import require_test_engine
+    from sqlalchemy import delete, select
+    from sqlalchemy.orm import Session
+
+    from app.models import Alert, AlertAck, AlertDelivery, Area, Observation, RiskScore
+    from app.scripts.seed import DATA_DIR, load_cn_table, load_tambons, seed_areas
+
+    try:
+        with Session(test_engine) as session:
+            seed_areas(
+                session,
+                load_tambons(DATA_DIR / "pilot_tambon.geojson"),
+                load_cn_table(DATA_DIR / "cn_table.csv"),
+            )
+            session.commit()
+
+        result = _run_worker(
+            "--once", "--scenario", "rain_bomb", extra_env={"INGEST_ADAPTERS": "mock"}
+        )
+        output = result.stdout + result.stderr
+        assert result.returncode == 0, output
+        assert "cycle done: 2 areas scored" in output
+        assert "scenario rain_bomb" in output
+
+        with Session(test_engine) as session:
+            rows = session.execute(
+                select(RiskScore.area_id, RiskScore.tier, RiskScore.compound_flag).order_by(
+                    RiskScore.area_id
+                )
+            ).all()
+        assert [tuple(row) for row in rows] == [
+            (990101, "high", True),
+            (990102, "high", True),
+        ]
+    finally:
+        require_test_engine()
+        with Session(test_engine) as session:
+            session.execute(delete(AlertAck))
+            session.execute(delete(AlertDelivery))
+            session.execute(delete(Alert))
+            session.execute(delete(RiskScore))
+            session.execute(delete(Observation))
+            session.execute(delete(Area))
+            session.commit()
+
+
 def test_an_unusable_adapter_list_stops_the_worker_at_start() -> None:
     result = _run_worker("--once", extra_env={"INGEST_ADAPTERS": "mock,tmd"})
     assert result.returncode == 2

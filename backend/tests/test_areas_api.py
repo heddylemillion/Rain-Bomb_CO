@@ -60,7 +60,7 @@ def test_area_detail_carries_its_parameters(client: TestClient, seeded: Session)
     assert body["geometry"]["type"] == "MultiPolygon"
     properties = body["properties"]
     assert properties["computed_at"] == body["computed_at"]
-    assert properties["name_th"] == "ตำบลสมมติหนึ่ง"
+    assert properties["name_th"] == "พื้นที่ทดสอบ 1 (ใกล้วัดบางเตยใน)"
     assert properties["is_simulated"] is True
     assert properties["cn"] == 83
     assert properties["soil_group"] == "C"

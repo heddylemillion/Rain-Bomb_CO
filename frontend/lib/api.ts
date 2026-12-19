@@ -41,6 +41,7 @@ export type ChatRequest = Schemas["ChatRequest"];
 export type CommunityReportResponse = Schemas["CommunityReportResponse"];
 export type AdminLoginRequest = Schemas["AdminLoginRequest"];
 export type AdminLoginResponse = Schemas["AdminLoginResponse"];
+export type AdminPendingAlerts = Schemas["AdminPendingAlerts"];
 export type AdminReportList = Schemas["AdminReportList"];
 export type AdminMetrics = Schemas["AdminMetrics"];
 

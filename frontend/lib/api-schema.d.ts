@@ -591,8 +591,22 @@ export interface components {
         AdminActionResponse: {
             /** Approved By */
             approved_by?: number | null;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             /** Id */
             id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /** Status */
             status?: string | null;
             /** Verified */
@@ -611,8 +625,22 @@ export interface components {
         AdminLoginResponse: {
             /** Access Token */
             access_token: string;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             /** Email */
             email: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /** Role */
             role: string;
             /**
@@ -628,18 +656,98 @@ export interface components {
             ack_rate: number;
             /** Average Ack Minutes */
             average_ack_minutes: number | null;
-            /** False Alarm Rate */
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * False Alarm Rate
+             * @description Share of linked verified reports that report no flooding
+             */
             false_alarm_rate: number;
-            /** Flooded Report Count */
+            /**
+             * Flooded Report Count
+             * @description Verified flooded reports linked to an alert that was sent
+             */
             flooded_report_count: number;
-            /** Hit Rate */
+            /**
+             * Hit Rate
+             * @description Share of linked verified reports that confirm flooding
+             */
             hit_rate: number;
-            /** Not Flooded Report Count */
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /**
+             * Not Flooded Report Count
+             * @description Verified not-flooded reports linked to an alert that was sent
+             */
             not_flooded_report_count: number;
             /** Report Count */
             report_count: number;
             /** Verified Report Count */
             verified_report_count: number;
+        };
+        /** AdminPendingAlert */
+        AdminPendingAlert: {
+            /** Area Id */
+            area_id: number;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Message Th */
+            message_th: string;
+            /** Risk Score Id */
+            risk_score_id: number;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "medium" | "high";
+        };
+        /** AdminPendingAlerts */
+        AdminPendingAlerts: {
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Items */
+            items: components["schemas"]["AdminPendingAlert"][];
         };
         /** AdminReportItem */
         AdminReportItem: {
@@ -647,6 +755,13 @@ export interface components {
             alert_id: number | null;
             /** Area Id */
             area_id: number;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
             /**
              * Created At
              * Format: date-time
@@ -658,6 +773,13 @@ export interface components {
             flooded: boolean;
             /** Id */
             id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /** Lat */
             lat: number | null;
             /** Lon */
@@ -669,6 +791,20 @@ export interface components {
         };
         /** AdminReportList */
         AdminReportList: {
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /** Items */
             items: components["schemas"]["AdminReportItem"][];
         };
@@ -930,6 +1066,13 @@ export interface components {
             /** Area Id */
             area_id: number;
             /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
              * Created At
              * Format: date-time
              */
@@ -940,6 +1083,13 @@ export interface components {
             flooded: boolean;
             /** Id */
             id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
             /** Lat */
             lat: number | null;
             /** Lon */
@@ -1637,9 +1787,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["AdminPendingAlerts"];
                 };
             };
         };
@@ -1838,7 +1986,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
                     "text/csv": string;
                 };
             };
