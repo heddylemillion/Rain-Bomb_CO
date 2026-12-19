@@ -87,6 +87,13 @@ class Settings(BaseSettings):
         "*.notify.windows.com"
     )
 
+    # Admin dashboard (Phase 8). JWT_SECRET is required only when an admin endpoint is used.
+    jwt_secret: SecretStr = SecretStr("")
+    jwt_expiry_minutes: int = Field(default=480, gt=0)
+    report_upload_dir: str = "data/uploads"
+    admin_email: str = ""
+    admin_password: SecretStr = SecretStr("")
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _accept_any_letter_case(cls, value: object) -> object:

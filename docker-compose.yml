@@ -16,7 +16,9 @@ services:
       context: .
       dockerfile_inline: |
         FROM postgres:16-trixie
-        RUN apt-get update \
+        COPY db-healthcheck.sh /usr/local/bin/db-healthcheck.sh
+        RUN chmod 0755 /usr/local/bin/db-healthcheck.sh \
+         && apt-get update \
          && apt-get install -y --no-install-recommends \
               postgresql-16-postgis-3 \
               postgresql-16-postgis-3-scripts \
@@ -37,17 +39,11 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      # -h 127.0.0.1 forces TCP. The temporary server that runs the init scripts listens
-      # on a unix socket only, so this cannot pass before the extensions exist.
-      # Health checks here run every start_interval until the service is healthy, then
-      # every interval; the long interval keeps `docker compose logs` readable.
-      test:
-        [
-          "CMD-SHELL",
-          "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1'",
-        ]
+      # The script first checks TCP auth, then repairs the password via the local socket
+      # only if needed. The timeout allows for that one-time role update on old volumes.
+      test: ["CMD", "/usr/local/bin/db-healthcheck.sh"]
       interval: 30s
-      timeout: 3s
+      timeout: 10s
       retries: 5
       start_period: 30s
       start_interval: 2s

@@ -217,6 +217,7 @@ describe("enablePush", () => {
     const { device, manager } = fakeDevice();
     manager.subscribe.mockRejectedValueOnce(new DOMException("push service error", "AbortError"));
     expect(await enablePush(fakeApi(), device, async () => VAPID_KEY, [1])).toEqual({ status: "failed" });
+    expect(quiet).not.toHaveBeenCalled();
 
     const api = fakeApi();
     api.subscribePush.mockRejectedValueOnce(new TypeError("Failed to fetch"));

@@ -108,11 +108,13 @@
 ---
 
 ## Phase 8 — Community Reports + Admin
+**Status:** Implemented; final verification passed for the new report/admin routes.
+
 **Prompt:**
 > ทำหน้ารายงาน "ท่วมจริง / ไม่ท่วม" (แนบรูปได้, ปัดพิกัด) ที่ผูกกับ alert ล่าสุด และแดชบอร์ด admin (JWT): อนุมัติหรือยกเลิกการเตือนด่วน, ดูรายงาน, verify, ดู metrics (hit rate เบื้องต้น, false alarm, ack rate, เวลาเฉลี่ยจากส่งถึงรับทราบ)
 
 **เสร็จเมื่อ:**
-- [ ] รายงานที่ verify แล้ว export เป็น CSV ของ labels ได้ (เตรียมไว้สำหรับ ML)
+- [x] รายงานที่ verify แล้ว export เป็น CSV ของ labels ได้ (เตรียมไว้สำหรับ ML)
 
 ---
 

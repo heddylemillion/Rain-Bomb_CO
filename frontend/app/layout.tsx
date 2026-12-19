@@ -61,6 +61,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               >
                 {t("nav.alerts")}
               </Link>
+              <Link
+                href="/report"
+                className="inline-flex min-h-11 items-center px-2 font-bold underline underline-offset-4"
+              >
+                {t("nav.report")}
+              </Link>
               <PushStatus />
             </nav>
           </div>

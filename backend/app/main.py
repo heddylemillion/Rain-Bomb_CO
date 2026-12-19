@@ -1,11 +1,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
+from fastapi.staticfiles import StaticFiles
 
 from app.api import health
-from app.api.v1 import alerts, areas, chat, push, risk, status
+from app.api.v1 import admin, alerts, areas, chat, push, reports, risk, status
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 
@@ -37,3 +39,8 @@ app.include_router(alerts.router)
 app.include_router(push.router)
 app.include_router(status.router)
 app.include_router(chat.router)
+app.include_router(reports.router)
+app.include_router(admin.router)
+upload_dir = Path(get_settings().report_upload_dir)
+upload_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=upload_dir), name="uploads")

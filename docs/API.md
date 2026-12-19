@@ -341,7 +341,21 @@ cd ../frontend && pnpm gen:api       # lib/openapi.json → lib/api-schema.d.ts 
 
 แล้วเพิ่ม method ใน `lib/api.ts` และ test ใน `lib/api.test.ts`
 
-## Endpoint ที่วางแผนไว้
+## Phase 8 — Community Reports และ Admin
 
-endpoint ที่เหลือใน `CLAUDE.md` หัวข้อ 9 (reports, admin, ingest/sensor) จะสร้างในเฟสของมัน เมื่อสร้างแล้วให้ย้ายมาไว้ในตารางด้านบน
-ระหว่างที่ยังไม่มีหน้า admin (Phase 8) ผู้ดูแลอนุมัติหรือยกเลิกการเตือนด้วย `python -m app.scripts.alerts` (ดู README หัวข้อ "การแจ้งเตือน")
+- `POST /api/v1/reports` รับ multipart form: `area_id`, `flooded`, `depth_cm?`, `lat?`, `lon?`, `alert_id?`, `photo?`
+- พิกัดถูกปัดเป็นทศนิยม 3 ตำแหน่งและต้องส่ง `lat/lon` พร้อมกัน รูปสูงสุด 5 MB รองรับ JPEG, PNG, WebP
+- `POST /api/v1/admin/login` รับ `email/password` แล้วคืน Bearer JWT
+- `GET /api/v1/admin/alerts/pending`
+- `POST /api/v1/admin/alerts/{alert_id}/approve`
+- `POST /api/v1/admin/alerts/{alert_id}/cancel`
+- `GET /api/v1/admin/reports`
+- `POST /api/v1/admin/reports/{report_id}/verify`
+- `GET /api/v1/admin/reports/export` ดาวน์โหลดเฉพาะรายงานที่ verified เป็น CSV
+- `GET /api/v1/admin/metrics`
+
+ทุก endpoint `/api/v1/admin/*` ยกเว้น `/login` ต้องส่ง `Authorization: Bearer <token>` สร้างบัญชีด้วย:
+
+```bash
+docker compose exec backend python -m app.scripts.create_admin
+```

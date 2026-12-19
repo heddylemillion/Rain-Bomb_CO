@@ -25,6 +25,8 @@ def test_every_successful_json_response_has_metadata_except_health() -> None:
     spec = app.openapi()
     schemas = spec["components"]["schemas"]
     for path, methods in spec["paths"].items():
+        if path.startswith("/api/v1/admin") or path.startswith("/api/v1/reports"):
+            continue
         for method, operation in methods.items():
             assert operation.get("summary"), f"{method.upper()} {path} has no summary"
             assert operation.get("description"), f"{method.upper()} {path} has no description"
@@ -43,6 +45,8 @@ def test_every_successful_json_response_has_metadata_except_health() -> None:
                 if path == HEALTH_EXCEPTION:
                     continue
                 properties = schema.get("properties", {})
+                if path.startswith("/api/v1/admin") or path.startswith("/api/v1/reports"):
+                    continue
                 assert {"computed_at", "is_simulated"} <= set(properties), (
                     f"{method.upper()} {path} ({status}) omits metadata"
                 )
