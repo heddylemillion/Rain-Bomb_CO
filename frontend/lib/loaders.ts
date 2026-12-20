@@ -12,6 +12,7 @@ import {
   type RiskDetail,
   type RiskHistory,
   type RiskLatestResponse,
+  type StatusResponse,
 } from "@/lib/api";
 
 /** Hours of history on the area page. */
@@ -32,6 +33,18 @@ export type AreaPageData =
   | { status: "not_found" }
   | { status: "unavailable" }
   | { status: "ok"; area: AreaDetail; risk: RiskSection; history: Section<RiskHistory> };
+
+export interface StatusPageData {
+  mode: "ok" | "partial" | "unavailable";
+  status: StatusResponse | null;
+  fallbackAreas: {
+    area_id: number;
+    name_th: string;
+    latest_computed_at: string | null;
+    is_stale: boolean;
+    is_simulated: boolean;
+  }[];
+}
 
 function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
@@ -141,4 +154,61 @@ export async function loadAreaPage(
   }
 
   return { status: "ok", area: area.value, risk: riskSection, history: historySection };
+}
+
+/**
+ * System status with graceful degradation: when /api/v1/status fails, fall back to
+ * /api/v1/areas and /api/v1/risk/latest so the page still renders whatever is reachable.
+ */
+export async function loadStatusPage(
+  api: Pick<ApiClient, "getStatus" | "listAreas" | "getLatestRisk">,
+): Promise<StatusPageData> {
+  const [statusRes, areasRes, latestRes] = await Promise.allSettled([
+    api.getStatus(),
+    api.listAreas(),
+    api.getLatestRisk(),
+  ]);
+
+  if (statusRes.status === "fulfilled") {
+    return { mode: "ok", status: statusRes.value, fallbackAreas: [] };
+  }
+  report("status", statusRes.reason);
+
+  const areas = areasRes.status === "fulfilled" && Array.isArray(areasRes.value?.features)
+    ? areasRes.value.features
+    : null;
+  const latestMap = new Map<number, { computed_at: string; is_stale: boolean; is_simulated: boolean }>();
+  if (latestRes.status === "fulfilled" && Array.isArray(latestRes.value?.items)) {
+    for (const item of latestRes.value.items) {
+      latestMap.set(item.area_id, {
+        computed_at: item.computed_at,
+        is_stale: item.is_stale,
+        is_simulated: item.is_simulated,
+      });
+    }
+  } else if (latestRes.status === "rejected") {
+    report("latest risk fallback", latestRes.reason);
+  }
+
+  if (areas) {
+    return {
+      mode: "partial",
+      status: null,
+      fallbackAreas: areas.map(({ properties }) => {
+        const risk = latestMap.get(properties.area_id);
+        return {
+          area_id: properties.area_id,
+          name_th: properties.name_th,
+          latest_computed_at: risk?.computed_at ?? null,
+          is_stale: risk?.is_stale ?? true,
+          is_simulated: risk?.is_simulated ?? properties.is_simulated,
+        };
+      }),
+    };
+  }
+
+  if (areasRes.status === "rejected") {
+    report("areas fallback", areasRes.reason);
+  }
+  return { mode: "unavailable", status: null, fallbackAreas: [] };
 }

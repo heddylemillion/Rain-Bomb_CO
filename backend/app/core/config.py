@@ -26,6 +26,16 @@ class Settings(BaseSettings):
     )
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    # "json" for structured single-line logs, or "text" for plain human-readable lines.
+    log_format: Literal["json", "text"] = "json"
+    # Optional HTTP(S) webhook that receives sanitized unhandled-exception JSON events.
+    error_tracking_webhook_url: str = ""
+
+    # Per-client in-memory rate limits for public write endpoints (0 disables).
+    chat_rate_limit_requests: int = Field(default=20, ge=0)
+    chat_rate_limit_window_seconds: int = Field(default=60, gt=0)
+    report_rate_limit_requests: int = Field(default=10, ge=0)
+    report_rate_limit_window_seconds: int = Field(default=60, gt=0)
 
     # The same POSTGRES_* variables that create the database in the db service.
     postgres_user: str

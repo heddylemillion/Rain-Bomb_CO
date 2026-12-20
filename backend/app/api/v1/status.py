@@ -1,10 +1,12 @@
 """GET /api/v1/status: freshness of every data source and of every area's risk score."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import Boolean, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_now
@@ -14,6 +16,7 @@ from app.schemas.status import AreaStatus, SourceStatus, StatusResponse
 from app.services import risk_view
 from app.services.ingestion.registry import source_names
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["status"])
 
 
@@ -34,15 +37,20 @@ def get_status(
     settings = get_settings()
     threshold = timedelta(minutes=settings.stale_threshold_minutes)
 
-    per_source = db.execute(
-        select(
-            Observation.source,
-            func.max(Observation.observed_at).filter(Observation.is_forecast.is_(False)),
-            func.max(Observation.observed_at).filter(Observation.is_forecast.is_(True)),
-            func.bool_or(Observation.is_simulated, type_=Boolean),
-        ).group_by(Observation.source)
-    ).all()
-    stored = {row[0]: row for row in per_source}
+    stored: dict[str, tuple[datetime | None, datetime | None, bool]] = {}
+    try:
+        per_source = db.execute(
+            select(
+                Observation.source,
+                func.max(Observation.observed_at).filter(Observation.is_forecast.is_(False)),
+                func.max(Observation.observed_at).filter(Observation.is_forecast.is_(True)),
+                func.bool_or(Observation.is_simulated, type_=Boolean),
+            ).group_by(Observation.source)
+        ).all()
+        stored = {row[0]: (row[1], row[2], bool(row[3])) for row in per_source}
+    except SQLAlchemyError:
+        logger.exception("status check could not query observations")
+        db.rollback()
     # The names the worker writes. The API cannot see a worker's --scenario flag, only
     # MOCK_SCENARIO.
     configured = list(source_names(settings.ingest_adapter_names, scenario=settings.mock_scenario))
@@ -50,8 +58,8 @@ def get_status(
     sources = []
     for name in names:
         row = stored.get(name)
-        observed = _utc(row[1]) if row is not None else None
-        issued = _utc(row[2]) if row is not None else None
+        observed = _utc(row[0]) if row is not None else None
+        issued = _utc(row[1]) if row is not None else None
         observed_stale = None if observed is None else _is_stale(observed, now, threshold)
         forecast_stale = None if issued is None else _is_stale(issued, now, threshold)
         kinds = [k for k in (observed_stale, forecast_stale) if k is not None]
@@ -68,34 +76,41 @@ def get_status(
                 observed_is_stale=observed_stale,
                 forecast_is_stale=forecast_stale,
                 is_stale=not kinds or any(kinds),
-                is_simulated=bool(row[3]) if row is not None else False,
+                is_simulated=row[2] if row is not None else False,
             )
         )
 
-    rows = db.execute(
-        select(Area.id, Area.name_th, RiskScore)
-        .outerjoin(
-            RiskScore,
-            (RiskScore.area_id == Area.id) & RiskScore.id.in_(risk_view.latest_score_ids()),
-        )
-        .order_by(Area.id)
-    ).all()
-    areas = [
-        AreaStatus(
-            area_id=area_id,
-            name_th=name_th,
-            computed_at=_utc(score.computed_at) if score is not None else now.astimezone(UTC),
-            latest_computed_at=_utc(score.computed_at) if score is not None else None,
-            # Same rule as /risk (app/services/risk_view.py); no score at all is stale too.
-            is_stale=score is None or risk_view.is_stale(score, now, threshold),
-            is_simulated=score.is_simulated if score is not None else False,
-            stale_inputs=risk_view.stale_inputs(score.components) if score is not None else None,
-            missing_inputs=(
-                risk_view.missing_inputs(score.components) if score is not None else None
-            ),
-        )
-        for area_id, name_th, score in rows
-    ]
+    areas: list[AreaStatus] = []
+    try:
+        rows = db.execute(
+            select(Area.id, Area.name_th, RiskScore)
+            .outerjoin(
+                RiskScore,
+                (RiskScore.area_id == Area.id) & RiskScore.id.in_(risk_view.latest_score_ids()),
+            )
+            .order_by(Area.id)
+        ).all()
+        areas = [
+            AreaStatus(
+                area_id=area_id,
+                name_th=name_th,
+                computed_at=_utc(score.computed_at) if score is not None else now.astimezone(UTC),
+                latest_computed_at=_utc(score.computed_at) if score is not None else None,
+                # Same rule as /risk (app/services/risk_view.py); no score at all is stale too.
+                is_stale=score is None or risk_view.is_stale(score, now, threshold),
+                is_simulated=score.is_simulated if score is not None else False,
+                stale_inputs=(
+                    risk_view.stale_inputs(score.components) if score is not None else None
+                ),
+                missing_inputs=(
+                    risk_view.missing_inputs(score.components) if score is not None else None
+                ),
+            )
+            for area_id, name_th, score in rows
+        ]
+    except SQLAlchemyError:
+        logger.exception("status check could not query areas/risk_score")
+        db.rollback()
     status_items = [*sources, *areas]
     return StatusResponse(
         checked_at=now,

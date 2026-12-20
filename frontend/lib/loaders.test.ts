@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, type AreaDetail, type RiskDetail, type RiskHistory } from "@/lib/api";
-import { HISTORY_HOURS, loadAreaChoices, loadAreaPage, loadMapData, parseAreaId } from "@/lib/loaders";
+import { ApiError, type AreaDetail, type RiskDetail, type RiskHistory, type StatusResponse } from "@/lib/api";
+import {
+  HISTORY_HOURS,
+  loadAreaChoices,
+  loadAreaPage,
+  loadMapData,
+  loadStatusPage,
+  parseAreaId,
+} from "@/lib/loaders";
 
 const area = { type: "Feature", id: 990101 } as unknown as AreaDetail;
 const risk = { area_id: 990101, score: 82 } as unknown as RiskDetail;
@@ -155,5 +162,65 @@ describe("loadAreaPage", () => {
       risk: { status: "unavailable" },
       history: { status: "unavailable" },
     });
+  });
+});
+
+describe("loadStatusPage", () => {
+  const statusPayload = {
+    checked_at: "2026-12-20T06:00:00Z",
+    stale_threshold_minutes: 90,
+    computed_at: "2026-12-20T06:00:00Z",
+    is_simulated: true,
+    sources: [],
+    areas: [],
+  } as unknown as StatusResponse;
+
+  it("returns ok when /api/v1/status responds", async () => {
+    const result = await loadStatusPage({
+      getStatus: vi.fn().mockResolvedValue(statusPayload),
+      listAreas: vi.fn().mockRejectedValue(offline()),
+      getLatestRisk: vi.fn().mockRejectedValue(offline()),
+    });
+    expect(result).toEqual({ mode: "ok", status: statusPayload, fallbackAreas: [] });
+  });
+
+  it("falls back to areas and latest risk when /api/v1/status fails", async () => {
+    const result = await loadStatusPage({
+      getStatus: vi.fn().mockRejectedValue(serverError()),
+      listAreas: vi.fn().mockResolvedValue({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            id: 990101,
+            geometry: null,
+            properties: { area_id: 990101, name_th: "Test Area", district_th: "d", province_th: "p", is_simulated: true },
+          },
+        ],
+      }),
+      getLatestRisk: vi.fn().mockResolvedValue({
+        items: [{ area_id: 990101, computed_at: "2026-12-20T05:45:00Z", is_stale: false, is_simulated: true }],
+      }),
+    });
+    expect(result.mode).toBe("partial");
+    expect(result.status).toBeNull();
+    expect(result.fallbackAreas).toEqual([
+      {
+        area_id: 990101,
+        name_th: "Test Area",
+        latest_computed_at: "2026-12-20T05:45:00Z",
+        is_stale: false,
+        is_simulated: true,
+      },
+    ]);
+  });
+
+  it("returns unavailable when every backend call fails", async () => {
+    const result = await loadStatusPage({
+      getStatus: vi.fn().mockRejectedValue(offline()),
+      listAreas: vi.fn().mockRejectedValue(offline()),
+      getLatestRisk: vi.fn().mockRejectedValue(offline()),
+    });
+    expect(result).toEqual({ mode: "unavailable", status: null, fallbackAreas: [] });
   });
 });

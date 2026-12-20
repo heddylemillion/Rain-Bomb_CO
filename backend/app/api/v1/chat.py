@@ -8,12 +8,13 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from anthropic import APIError
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_now
 from app.core.config import get_settings
+from app.core.rate_limit import enforce_rate_limit
 from app.models import ChatLog
 from app.schemas.chat import ChatRequest
 from app.schemas.common import ErrorResponse
@@ -130,22 +131,33 @@ async def _response_stream(
             "description": "Server-sent events: token, done, or error",
             "content": {"text/event-stream": {"schema": {"type": "string"}}},
         },
+        429: {"model": ErrorResponse},
         503: {"model": ErrorResponse},
     },
     summary="Stream a Thai chatbot response",
 )
 def chat(
     request: ChatRequest,
+    http_request: Request,
     db: Annotated[Session, Depends(get_db)],
     now: Annotated[datetime, Depends(get_now)],
 ) -> StreamingResponse:
     """Emergency phrases are answered from config before an LLM request can be made."""
-    emergency = emergency_response(request.message, get_settings().emergency_number_list)
-    if emergency is None and not _chat_available():
-        raise HTTPException(
-            status_code=503,
-            detail="Chatbot is not configured; set OPENROUTER_API_KEY and OPENROUTER_MODEL",
+    settings = get_settings()
+    emergency = emergency_response(request.message, settings.emergency_number_list)
+    if emergency is None:
+        # Never rate-limit emergency responses (CLAUDE.md iron rule 5).
+        enforce_rate_limit(
+            "chat",
+            http_request,
+            max_requests=getattr(settings, "chat_rate_limit_requests", 20),
+            window_seconds=getattr(settings, "chat_rate_limit_window_seconds", 60),
         )
+        if not _chat_available():
+            raise HTTPException(
+                status_code=503,
+                detail="Chatbot is not configured; set OPENROUTER_API_KEY and OPENROUTER_MODEL",
+            )
     return StreamingResponse(
         _response_stream(request, db, now, emergency),
         media_type="text/event-stream",

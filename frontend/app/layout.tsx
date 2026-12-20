@@ -77,7 +77,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         <div className="flex-1">{children}</div>
         <footer className="border-t border-slate-300 bg-white">
-          <p className="mx-auto w-full max-w-3xl px-4 py-4 text-slate-800">{t("common.officialNotice")}</p>
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 py-4 text-slate-800">
+            <p className="font-medium">{t("common.officialNotice")}</p>
+            <nav aria-label={t("nav.label")} className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <Link href="/status" className="underline underline-offset-4">
+                {t("nav.status")}
+              </Link>
+              <Link href="/privacy" className="underline underline-offset-4">
+                {t("nav.privacy")}
+              </Link>
+            </nav>
+          </div>
         </footer>
       </body>
     </html>

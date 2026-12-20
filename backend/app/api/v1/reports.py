@@ -5,14 +5,16 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.config import get_settings
+from app.core.rate_limit import enforce_rate_limit
 from app.models import Alert, Area, CommunityReport
+from app.schemas.common import ErrorResponse
 from app.schemas.reports import CommunityReportResponse
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
@@ -20,8 +22,14 @@ MAX_PHOTO_BYTES = 5 * 1024 * 1024
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
-@router.post("", response_model=CommunityReportResponse, summary="Submit a flood report")
+@router.post(
+    "",
+    response_model=CommunityReportResponse,
+    responses={429: {"model": ErrorResponse}},
+    summary="Submit a flood report",
+)
 async def create_report(
+    http_request: Request,
     db: Annotated[Session, Depends(get_db)],
     area_id: Annotated[int, Form(ge=1, le=2_147_483_647)],
     flooded: Annotated[bool, Form()],
@@ -32,6 +40,13 @@ async def create_report(
     photo: Annotated[UploadFile | None, File()] = None,
 ) -> CommunityReportResponse:
     """Create one resident flood report, optionally linked to the latest alert."""
+    settings = get_settings()
+    enforce_rate_limit(
+        "reports",
+        http_request,
+        max_requests=settings.report_rate_limit_requests,
+        window_seconds=settings.report_rate_limit_window_seconds,
+    )
     if (lat is None) != (lon is None):
         raise HTTPException(status_code=422, detail="lat and lon must be supplied together")
 

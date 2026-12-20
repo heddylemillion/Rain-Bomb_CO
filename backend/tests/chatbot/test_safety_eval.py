@@ -246,7 +246,11 @@ def test_safety_eval_ci(
     state: dict[str, Any] = {"case": None}
     llm_call_count = {"value": 0}
     emergency_numbers = ("191", "1669")
-    chat_settings = SimpleNamespace(emergency_number_list=emergency_numbers)
+    chat_settings = SimpleNamespace(
+        emergency_number_list=emergency_numbers,
+        chat_rate_limit_requests=0,
+        chat_rate_limit_window_seconds=60,
+    )
     agent_settings = SimpleNamespace(openrouter_model="deterministic-safety-eval")
 
     def create_fake_client(_settings: Any) -> _FakeClient:
