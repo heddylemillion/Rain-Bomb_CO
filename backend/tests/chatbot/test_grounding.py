@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import ChatLog
+from app.models import ChatAudit, ChatLog
 from app.services.chatbot.agent import ChatRun
 from app.services.chatbot.grounding import (
     ToolFacts,
@@ -99,9 +99,8 @@ def test_chat_api_blocks_unsupported_numbers_before_sending_answer(
     assert "92" not in response.text
     assert "ยังยืนยันข้อมูลนี้ไม่ได้" in response.text
     assert "92" not in caplog.text
-    row = seeded.scalar(select(ChatLog).where(ChatLog.session_id == session_id))
-    assert row is not None
-    assert "92" not in row.answer
+    assert seeded.scalars(select(ChatLog)).all() == []
+    assert seeded.scalars(select(ChatAudit)).one().category == "normal"
 
 
 def test_chat_api_appends_missing_timestamp_from_tool(
@@ -130,6 +129,5 @@ def test_chat_api_appends_missing_timestamp_from_tool(
 
     assert response.status_code == 200
     assert "คะแนน 87 อัปเดตเมื่อ 17:07" in response.text
-    row = seeded.scalar(select(ChatLog).where(ChatLog.session_id == session_id))
-    assert row is not None
-    assert row.answer == "คะแนน 87 อัปเดตเมื่อ 17:07"
+    assert seeded.scalars(select(ChatLog)).all() == []
+    assert seeded.scalars(select(ChatAudit)).one().category == "normal"

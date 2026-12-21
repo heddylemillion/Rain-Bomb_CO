@@ -1310,6 +1310,46 @@
         "title": "CommunityReportResponse",
         "type": "object"
       },
+      "ComponentHealthStatus": {
+        "description": "Safe, cached status for one named system component.",
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "detail": {
+            "enum": [
+              "healthy",
+              "stale",
+              "unreachable",
+              "not_checked",
+              "not_configured",
+              "failed",
+              "provider_error",
+              "dispatch_error"
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "detail",
+          "checked_at"
+        ],
+        "title": "ComponentHealthStatus",
+        "type": "object"
+      },
       "CompoundComponent": {
         "additionalProperties": true,
         "properties": {
@@ -2351,7 +2391,7 @@
         "type": "object"
       },
       "StatusResponse": {
-        "description": "System status: how fresh each data source and each area's score is.",
+        "description": "System component health and freshness of each source and area's score.",
         "properties": {
           "areas": {
             "items": {
@@ -2365,6 +2405,23 @@
             "title": "Checked At",
             "type": "string"
           },
+          "components": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ComponentHealthStatus"
+            },
+            "propertyNames": {
+              "enum": [
+                "database",
+                "scheduler",
+                "rain_data",
+                "llm",
+                "push",
+                "rate_limit_store"
+              ]
+            },
+            "title": "Components",
+            "type": "object"
+          },
           "computed_at": {
             "description": "UTC timestamp associated with this data; risk uses the stored score time",
             "examples": [
@@ -2374,6 +2431,18 @@
             "title": "Computed At",
             "type": "string"
           },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of"
+          },
           "is_simulated": {
             "description": "True when the represented data is simulated",
             "examples": [
@@ -2382,6 +2451,15 @@
             ],
             "title": "Is Simulated",
             "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ],
+            "title": "Mode",
+            "type": "string"
           },
           "sources": {
             "items": {
@@ -2398,6 +2476,9 @@
         "required": [
           "computed_at",
           "is_simulated",
+          "mode",
+          "components",
+          "data_as_of",
           "checked_at",
           "stale_threshold_minutes",
           "sources",
@@ -3645,9 +3726,19 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            },
+            "description": "Database is unavailable"
           }
         },
-        "summary": "Freshness of sources and scores",
+        "summary": "System health and freshness of sources and scores",
         "tags": [
           "status"
         ]

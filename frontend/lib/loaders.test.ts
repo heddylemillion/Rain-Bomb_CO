@@ -167,6 +167,9 @@ describe("loadAreaPage", () => {
 
 describe("loadStatusPage", () => {
   const statusPayload = {
+    mode: "ok",
+    components: {},
+    data_as_of: "2026-12-20T05:55:00Z",
     checked_at: "2026-12-20T06:00:00Z",
     stale_threshold_minutes: 90,
     computed_at: "2026-12-20T06:00:00Z",
@@ -182,6 +185,16 @@ describe("loadStatusPage", () => {
       getLatestRisk: vi.fn().mockRejectedValue(offline()),
     });
     expect(result).toEqual({ mode: "ok", status: statusPayload, fallbackAreas: [] });
+  });
+
+  it.each(["degraded", "down"] as const)("preserves the API's %s mode", async (mode) => {
+    const status = { ...statusPayload, mode } as unknown as StatusResponse;
+    const result = await loadStatusPage({
+      getStatus: vi.fn().mockResolvedValue(status),
+      listAreas: vi.fn().mockRejectedValue(offline()),
+      getLatestRisk: vi.fn().mockRejectedValue(offline()),
+    });
+    expect(result).toEqual({ mode, status, fallbackAreas: [] });
   });
 
   it("falls back to areas and latest risk when /api/v1/status fails", async () => {

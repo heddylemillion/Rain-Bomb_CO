@@ -133,6 +133,7 @@ export function createApiClient(options: ApiClientOptions) {
     path: P,
     params: Params<Operation<M, P>>,
     init?: RequestInit,
+    acceptedStatuses: readonly number[] = [],
   ): Promise<Ok<Operation<M, P>>> {
     const verb = method.toUpperCase();
     const pathParams = (params.path ?? {}) as Record<string, string | number | undefined>;
@@ -163,7 +164,7 @@ export function createApiClient(options: ApiClientOptions) {
       headers,
       ...(body === undefined ? {} : { body }),
     });
-    if (!response.ok) {
+    if (!response.ok && !acceptedStatuses.includes(response.status)) {
       const detail = await errorDetail(response);
       throw new ApiError(response.status, response.statusText, detail, url, verb);
     }
@@ -267,7 +268,8 @@ export function createApiClient(options: ApiClientOptions) {
       get("/api/v1/alerts/active", { query: { area_id: query.areaId } }, init),
 
     /** Freshness of every data source and every area's score. */
-    getStatus: (init?: RequestInit) => get("/api/v1/status", {}, init),
+    getStatus: (init?: RequestInit) =>
+      call("get", "/api/v1/status", {}, init, [503]),
 
     /**
      * Acknowledge an alert on this device. With this device's push endpoint the

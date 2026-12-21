@@ -8,7 +8,7 @@ import { StaleBadge } from "@/components/StaleBadge";
 import { LoadingState, StateMessage } from "@/components/StateMessage";
 import { serverApi } from "@/lib/backend";
 import { formatDateTime } from "@/lib/format";
-import { t } from "@/lib/i18n";
+import { hasMessage, t } from "@/lib/i18n";
 import { loadStatusPage } from "@/lib/loaders";
 
 export const metadata: Metadata = {
@@ -93,16 +93,64 @@ async function StatusContent() {
   }
 
   const { status } = data;
+  const statusTone = status.mode === "ok"
+    ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+    : status.mode === "degraded"
+      ? "border-amber-400 bg-amber-50 text-amber-950"
+      : "border-red-400 bg-red-50 text-red-950";
+  const statusTitle = status.mode === "ok"
+    ? t("status.apiOk")
+    : status.mode === "degraded"
+      ? t("status.apiPartial")
+      : t("status.databaseDown");
   return (
     <div className="flex flex-col gap-6">
-      <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-emerald-950">
-        <p className="font-bold">{t("status.apiOk")}</p>
+      <div className={`rounded-lg border p-3 ${statusTone}`}>
+        <p className="font-bold">{statusTitle}</p>
         <p className="text-sm">
           {t("status.checkedAt", { time: formatDateTime(status.checked_at) })}
           {" · "}
           {t("status.threshold", { minutes: status.stale_threshold_minutes })}
         </p>
+        <p className="text-sm">
+          {t("status.dataAsOf", {
+            time: status.data_as_of ? formatDateTime(status.data_as_of) : t("status.noData"),
+          })}
+        </p>
       </div>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-xl font-bold">{t("status.componentsTitle")}</h2>
+        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-300 bg-white">
+          {Object.entries(status.components).map(([name, component]) => {
+            const nameKey = `status.componentNames.${name}`;
+            const stateKey = `status.componentStates.${component.status}`;
+            const detailKey = `status.componentDetails.${component.detail}`;
+            return (
+              <li key={name} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                <span className="font-medium">
+                  {hasMessage(nameKey) ? t(nameKey) : name}
+                </span>
+                <span
+                  className={
+                    component.status === "ok"
+                      ? "text-emerald-800"
+                      : component.status === "down"
+                        ? "text-red-800"
+                        : "text-amber-900"
+                  }
+                >
+                  {hasMessage(stateKey) ? t(stateKey) : component.status}
+                  {" · "}
+                  {hasMessage(detailKey) ? t(detailKey) : component.detail}
+                  {" · "}
+                  {formatDateTime(component.checked_at)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xl font-bold">{t("status.sourcesTitle")}</h2>

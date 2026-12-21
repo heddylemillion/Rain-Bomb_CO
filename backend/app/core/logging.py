@@ -12,7 +12,17 @@ request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "rainburst_request_id", default=None
 )
 
-_EXTRA_FIELDS = ("request_id", "method", "path", "status_code", "duration_ms", "event")
+_EXTRA_FIELDS = (
+    "request_id",
+    "method",
+    "path",
+    "status_code",
+    "duration_ms",
+    "event",
+    "error_type",
+    "dropped_count",
+    "pending_count",
+)
 
 
 class JsonFormatter(logging.Formatter):

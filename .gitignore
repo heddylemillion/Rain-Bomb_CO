@@ -14,6 +14,8 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 backend/data/uploads/
+backend/data/load_test_targets.json
+backend/data/seed/action_templates_review.csv
 backups/
 
 # Node / Next.js

@@ -6,12 +6,22 @@
 #
 # Requires --confirm because existing objects in the target database are dropped/replaced.
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 DUMP_FILE=""
 CONFIRMED=0
 MODE="auto"
+RESTORE_FILE=""
+TMP_RESTORE_FILE=""
+
+cleanup() {
+  if [[ -n "${TMP_RESTORE_FILE}" ]]; then
+    rm -f "${TMP_RESTORE_FILE}"
+  fi
+}
+trap cleanup EXIT
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -46,6 +56,14 @@ if [[ -z "${DUMP_FILE}" || ! -f "${DUMP_FILE}" ]]; then
   echo "ERROR: backup file not found: ${DUMP_FILE:-<missing>}" >&2
   exit 2
 fi
+case "${DUMP_FILE}" in
+  *.dump.age) ENCRYPTED=1 ;;
+  *.dump) ENCRYPTED=0 ;;
+  *)
+    echo "ERROR: backup must be a .dump.age file (or a legacy .dump)" >&2
+    exit 2
+    ;;
+esac
 
 if [[ "${CONFIRMED}" -ne 1 ]]; then
   echo "ERROR: restoring drops and replaces data in POSTGRES_DB. Re-run with --confirm." >&2
@@ -53,12 +71,14 @@ if [[ "${CONFIRMED}" -ne 1 ]]; then
 fi
 
 CHECKSUM_FILE="${DUMP_FILE}.sha256"
-if [[ -f "${CHECKSUM_FILE}" ]]; then
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum -c "${CHECKSUM_FILE}"
-  else
-    shasum -a 256 -c "${CHECKSUM_FILE}"
-  fi
+if [[ ! -f "${CHECKSUM_FILE}" ]]; then
+  echo "ERROR: backup checksum file not found: ${CHECKSUM_FILE}" >&2
+  exit 2
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$(dirname "${DUMP_FILE}")" && sha256sum -c "$(basename "${CHECKSUM_FILE}")")
+else
+  (cd "$(dirname "${DUMP_FILE}")" && shasum -a 256 -c "$(basename "${CHECKSUM_FILE}")")
 fi
 
 if [[ -f "${REPO_ROOT}/.env" ]]; then
@@ -79,12 +99,74 @@ if [[ "${use_mode}" == "auto" ]]; then
     use_mode="local"
   fi
 fi
+if [[ "${use_mode}" != "docker" && "${use_mode}" != "local" ]]; then
+  echo "ERROR: --mode must be auto, docker or local (got ${use_mode})" >&2
+  exit 2
+fi
+
+MANIFEST_FILE="${DUMP_FILE}.manifest.json"
+if [[ -f "${MANIFEST_FILE}" ]]; then
+  python3 - "${MANIFEST_FILE}" "${DUMP_FILE}" "${ENCRYPTED}" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+manifest_path, dump_path = map(Path, sys.argv[1:3])
+encrypted = sys.argv[3] == "1"
+manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+digest = hashlib.sha256()
+with dump_path.open("rb") as dump:
+    for chunk in iter(lambda: dump.read(1024 * 1024), b""):
+        digest.update(chunk)
+if (
+    manifest.get("schema_version") != 1
+    or manifest.get("format") != "postgresql-custom"
+    or manifest.get("dump_file") != dump_path.name
+    or manifest.get("encrypted") is not encrypted
+    or manifest.get("size_bytes") != dump_path.stat().st_size
+    or manifest.get("sha256") != digest.hexdigest()
+):
+    raise SystemExit("ERROR: backup manifest does not match the dump file")
+PY
+else
+  if [[ "${ENCRYPTED}" -eq 1 ]]; then
+    echo "ERROR: encrypted backups require a verified manifest" >&2
+    exit 2
+  fi
+  echo "WARNING: legacy backup has no manifest; checksum and archive checks still apply" >&2
+fi
+
+if [[ "${ENCRYPTED}" -eq 1 ]]; then
+  : "${BACKUP_AGE_IDENTITY:?BACKUP_AGE_IDENTITY is required to decrypt this backup}"
+  [[ -f "${BACKUP_AGE_IDENTITY}" ]] || {
+    echo "ERROR: age identity file not found" >&2
+    exit 2
+  }
+  command -v age >/dev/null 2>&1 || {
+    echo "ERROR: age CLI is required to decrypt backups" >&2
+    exit 1
+  }
+  TMP_RESTORE_FILE="$(mktemp "${TMPDIR:-/tmp}/rainburst-restore.XXXXXX")"
+  age --decrypt --identity "${BACKUP_AGE_IDENTITY}" \
+    --output "${TMP_RESTORE_FILE}" "${DUMP_FILE}"
+  RESTORE_FILE="${TMP_RESTORE_FILE}"
+else
+  RESTORE_FILE="${DUMP_FILE}"
+fi
+
+if [[ "${use_mode}" == "docker" ]]; then
+  docker compose -f "${REPO_ROOT}/docker-compose.yml" exec -T db \
+    pg_restore --list < "${RESTORE_FILE}" > /dev/null
+else
+  pg_restore --list "${RESTORE_FILE}" > /dev/null
+fi
 
 if [[ "${use_mode}" == "docker" ]]; then
   docker compose -f "${REPO_ROOT}/docker-compose.yml" exec -T db \
     pg_restore -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" \
     --clean --if-exists --no-owner --no-privileges \
-    < "${DUMP_FILE}"
+    < "${RESTORE_FILE}"
 elif [[ "${use_mode}" == "local" ]]; then
   : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in local mode}"
   PGPASSWORD="${POSTGRES_PASSWORD}" pg_restore \
@@ -93,10 +175,7 @@ elif [[ "${use_mode}" == "local" ]]; then
     -U "${POSTGRES_USER}" \
     -d "${POSTGRES_DB}" \
     --clean --if-exists --no-owner --no-privileges \
-    "${DUMP_FILE}"
-else
-  echo "ERROR: --mode must be auto, docker or local (got ${use_mode})" >&2
-  exit 2
+    "${RESTORE_FILE}"
 fi
 
 echo "Restore complete (${use_mode}) into database '${POSTGRES_DB}' from ${DUMP_FILE}"

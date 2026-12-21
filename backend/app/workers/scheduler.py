@@ -32,18 +32,22 @@ from alembic.script import ScriptDirectory
 from apscheduler.schedulers.base import SchedulerNotRunningError
 from apscheduler.schedulers.blocking import BlockingScheduler
 from sqlalchemy import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import Settings, get_settings
 from app.core.db import get_engine, get_sessionmaker
 from app.core.logging import configure_logging
+from app.models.component_health import HealthComponent, HealthDetail, HealthState
 from app.services.alerts.dispatcher import dispatch
 from app.services.alerts.settings import delivery_settings, policy_settings
 from app.services.alerts.templates_th import TemplateError, get_templates
 from app.services.alerts.webpush import PushSender, build_sender
+from app.services.chat_audit_retention import delete_expired_chat_audits
 from app.services.ingestion.base import Adapter
 from app.services.ingestion.mock import SCENARIOS
 from app.services.ingestion.registry import build_adapters
 from app.services.risk_engine.config import RiskConfigError, get_config
+from app.services.system_health import record_component_health
 from app.workers.cycle import run_cycle
 
 # Named explicitly: run with `python -m`, this module's __name__ is "__main__".
@@ -54,6 +58,7 @@ EXIT_BAD_CONFIG = 2
 # How often alerts that are due are pushed (approvals and resends need not wait for the
 # next scoring cycle).
 DISPATCH_INTERVAL = timedelta(minutes=1)
+CHAT_AUDIT_CLEANUP_INTERVAL = timedelta(days=1)
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "alembic"
 
@@ -87,6 +92,21 @@ def _schema_behind(job: str) -> bool:
     return True
 
 
+def _record_health(
+    component: HealthComponent, status: HealthState, detail: HealthDetail
+) -> None:
+    """Persist the latest worker outcome; a failed health write must not stop the job."""
+    try:
+        with get_sessionmaker()() as session:
+            record_component_health(session, component, status, detail, datetime.now(UTC))
+            session.commit()
+    except SQLAlchemyError:
+        logger.warning(
+            "component health state could not be saved",
+            extra={"event": "component_health_write_failed", "component": component},
+        )
+
+
 def run_scheduled_cycle(adapters: Sequence[Adapter], settings: Settings) -> Outcome:
     """One cycle at the current time. Every problem is logged here."""
     try:
@@ -101,7 +121,13 @@ def run_scheduled_cycle(adapters: Sequence[Adapter], settings: Settings) -> Outc
                 alert_policy=policy_settings(settings, get_config()),
                 templates=get_templates(),
             )
+        _record_health(
+            "scheduler",
+            "degraded" if report.areas_failed else "ok",
+            "failed" if report.areas_failed else "healthy",
+        )
     except Exception:
+        _record_health("scheduler", "down", "failed")
         logger.exception("cycle failed; the next one runs as scheduled")
         return "failed"
     return "failed" if report.areas_failed else "ok"
@@ -113,15 +139,40 @@ def run_scheduled_dispatch(sender: PushSender | None, settings: Settings) -> Out
         if _schema_behind("dispatch"):
             return "schema_behind"
         with get_sessionmaker()() as session:
-            dispatch(
+            report = dispatch(
                 session,
                 sender,
                 now=datetime.now(UTC),
                 settings=delivery_settings(settings, get_config()),
                 templates=get_templates(),
             )
+        if sender is None:
+            _record_health("push", "degraded", "not_configured")
+        elif report.failed:
+            _record_health("push", "degraded", "dispatch_error")
+        else:
+            _record_health("push", "ok", "healthy")
     except Exception:
+        _record_health("push", "down", "failed")
         logger.exception("dispatch failed; the next one runs in a minute")
+        return "failed"
+    return "ok"
+
+
+def run_scheduled_chat_audit_cleanup() -> Outcome:
+    """Delete chat request metadata when it reaches the approved 90-day retention limit."""
+    try:
+        if _schema_behind("chat audit cleanup"):
+            return "schema_behind"
+        with get_sessionmaker()() as session:
+            delete_expired_chat_audits(session, now=datetime.now(UTC))
+            session.commit()
+        logger.info(
+            "chat audit retention cleanup completed",
+            extra={"event": "chat_audit_retention_cleanup"},
+        )
+    except SQLAlchemyError:
+        logger.exception("chat audit retention cleanup failed")
         return "failed"
     return "ok"
 
@@ -149,6 +200,16 @@ def build_scheduler(
         args=(sender, settings),
         id="dispatch_alerts",
         seconds=DISPATCH_INTERVAL.total_seconds(),
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=None,
+    )
+    scheduler.add_job(
+        run_scheduled_chat_audit_cleanup,
+        "interval",
+        id="chat_audit_retention",
+        seconds=CHAT_AUDIT_CLEANUP_INTERVAL.total_seconds(),
         next_run_time=datetime.now(UTC),
         max_instances=1,
         coalesce=True,

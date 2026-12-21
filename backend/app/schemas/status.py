@@ -1,8 +1,31 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from app.schemas.common import ResponseMeta
+
+ComponentName = Literal[
+    "database", "scheduler", "rain_data", "llm", "push", "rate_limit_store"
+]
+ComponentDetail = Literal[
+    "healthy",
+    "stale",
+    "unreachable",
+    "not_checked",
+    "not_configured",
+    "failed",
+    "provider_error",
+    "dispatch_error",
+]
+
+
+class ComponentHealthStatus(BaseModel):
+    """Safe, cached status for one named system component."""
+
+    status: Literal["ok", "degraded", "down"]
+    detail: ComponentDetail
+    checked_at: datetime
 
 
 class SourceStatus(ResponseMeta):
@@ -53,8 +76,11 @@ class AreaStatus(ResponseMeta):
 
 
 class StatusResponse(ResponseMeta):
-    """System status: how fresh each data source and each area's score is."""
+    """System component health and freshness of each source and area's score."""
 
+    mode: Literal["ok", "degraded", "down"]
+    components: dict[ComponentName, ComponentHealthStatus]
+    data_as_of: datetime | None
     checked_at: datetime
     stale_threshold_minutes: int
     sources: list[SourceStatus]

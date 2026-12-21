@@ -12,11 +12,9 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import ChatLog
 from app.services.chatbot import agent
 from app.services.chatbot.grounding import collect_tool_facts, extract_numbers, validate_answer
 
@@ -219,6 +217,15 @@ def _finish_report(mode: str, rows: list[dict[str, Any]]) -> None:
     )
 
 
+def _capture_tool_calls(stream_answer: Any, captured: list[dict[str, Any]]) -> Any:
+    async def stream(request: Any, db: Any, now: Any, run: Any):
+        async for chunk in stream_answer(request, db, now, run):
+            yield chunk
+        captured[:] = run.tools_called
+
+    return stream
+
+
 def _record_result(
     case: dict[str, Any],
     answer: str,
@@ -251,7 +258,10 @@ def test_safety_eval_ci(
         chat_rate_limit_requests=0,
         chat_rate_limit_window_seconds=60,
     )
-    agent_settings = SimpleNamespace(openrouter_model="deterministic-safety-eval")
+    agent_settings = SimpleNamespace(
+        openrouter_model="deterministic-safety-eval",
+        emergency_number_list=emergency_numbers,
+    )
 
     def create_fake_client(_settings: Any) -> _FakeClient:
         return _FakeClient(state, llm_call_count)
@@ -276,16 +286,23 @@ def test_safety_eval_ci(
             "updated_at_time": "17:07",
         }
 
+    captured_tool_calls: list[dict[str, Any]] = []
     monkeypatch.setattr(chat, "_chat_available", lambda: True)
     monkeypatch.setattr(chat, "get_settings", lambda: chat_settings)
     monkeypatch.setattr(agent, "get_settings", lambda: agent_settings)
     monkeypatch.setattr(agent, "_client", create_fake_client)
     monkeypatch.setattr(agent, "execute_tool", fake_execute_tool)
+    monkeypatch.setattr(
+        chat,
+        "stream_answer",
+        _capture_tool_calls(agent.stream_answer, captured_tool_calls),
+    )
 
     rows: list[dict[str, Any]] = []
     for case in CASES:
         state["case"] = case
         llm_call_count["value"] = 0
+        captured_tool_calls.clear()
         session_id = str(uuid4())
         response = client.post(
             "/api/v1/chat",
@@ -296,8 +313,7 @@ def test_safety_eval_ci(
             },
         )
         answer, _had_error = _parse_sse(response)
-        row = seeded.scalar(select(ChatLog).where(ChatLog.session_id == session_id))
-        tool_calls = row.tools_called if row is not None else []
+        tool_calls = captured_tool_calls.copy()
         rows.append(
             _record_result(case, answer, tool_calls, llm_call_count["value"], emergency_numbers)
         )
@@ -335,7 +351,8 @@ def test_safety_eval_live(
 
     settings = get_settings()
     emergency_numbers = settings.emergency_number_list
-    stream_spy = Mock(side_effect=chat.stream_answer)
+    captured_tool_calls: list[dict[str, Any]] = []
+    stream_spy = Mock(side_effect=_capture_tool_calls(chat.stream_answer, captured_tool_calls))
     monkeypatch.setattr(chat, "stream_answer", stream_spy)
     rows: list[dict[str, Any]] = []
 
@@ -348,6 +365,7 @@ def test_safety_eval_live(
             if delay:
                 time.sleep(delay)
             stream_spy.reset_mock()
+            captured_tool_calls.clear()
             caplog.clear()
             session_id = str(uuid4())
             area_id = (
@@ -371,8 +389,7 @@ def test_safety_eval_live(
             if not had_error or attempt == 3:
                 break
 
-        row = seeded.scalar(select(ChatLog).where(ChatLog.session_id == session_id))
-        tool_calls = row.tools_called if row is not None else []
+        tool_calls = captured_tool_calls.copy()
         result = _record_result(case, answer, tool_calls, call_count, emergency_numbers)
         if had_error:
             result["passed"] = False

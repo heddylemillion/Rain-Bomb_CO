@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import fakeredis
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -15,7 +16,6 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.db import get_engine, get_sessionmaker
 from app.core.logging import HANDLER_NAME
-from app.core.rate_limit import reset_rate_limiters
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -164,9 +164,11 @@ def _isolate_settings_and_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[N
     get_settings.cache_clear()
     require_test_engine()
     get_settings.cache_clear()  # the guard read them; the test may still change the env
-    reset_rate_limiters()
+    from app.core import rate_limit
+
+    fake_redis = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(rate_limit, "get_redis_client", lambda: fake_redis)
     yield
-    reset_rate_limiters()
     root.setLevel(level)
     for handler in [h for h in root.handlers if h.get_name() == HANDLER_NAME]:
         root.removeHandler(handler)

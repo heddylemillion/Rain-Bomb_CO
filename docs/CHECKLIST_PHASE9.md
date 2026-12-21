@@ -7,28 +7,31 @@
 ## ส่วน A — สถานะงานเทคนิคทั้ง 8 ข้อ
 
 - [x] **1. Rate limit สำหรับ `/api/v1/chat` และ `/api/v1/reports`**
-  - โค้ด: `backend/app/core/rate_limit.py`, `backend/app/api/v1/chat.py`, `backend/app/api/v1/reports.py`
-  - Env vars (เพิ่มใน `.env.example`): `CHAT_RATE_LIMIT_REQUESTS` (20), `CHAT_RATE_LIMIT_WINDOW_SECONDS` (60), `REPORT_RATE_LIMIT_REQUESTS` (10), `REPORT_RATE_LIMIT_WINDOW_SECONDS` (60)
-  - กฎความปลอดภัย: คำขอแชทที่มีข้อความฉุกเฉินจะ**ไม่ถูก rate limit** (กฎเหล็กข้อ 5)
-  - Test: `backend/tests/test_rate_limit_logging.py`
-  - [ ] หมายเหตุ production: หากเปิด API หลาย worker/replica ให้ตั้ง shared rate limit ที่ reverse proxy (Nginx / Cloudflare) เพิ่มด้วย
+  - โค้ด: `backend/app/core/rate_limit.py` ใช้ Lua script แบบ atomic บน Redis; Compose เพิ่ม Redis ที่ไม่ publish port ออก host
+  - Uvicorn รับ `TRUSTED_PROXY_IPS` เฉพาะ IP/CIDR; ปฏิเสธ `*` และ network ที่ครอบคลุมทุก IP
+  - ค่าตั้งค่า: `CHAT_RATE_LIMIT_*`, `REPORT_RATE_LIMIT_*`, `RATE_LIMIT_REDIS_URL` ใน `.env.example`
+  - Redis ล่มแล้วคำขอปกติ fail-closed ด้วย 503; ข้อความฉุกเฉิน bypass rate limit และ Redis
+  - Test: `backend/tests/test_rate_limit_logging.py` (multi-process shared store, expiry/stale-key repair, concurrency, trusted proxy, fail-closed, emergency bypass)
+  - [ ] ก่อน production: ใช้ Redis ที่มี authentication/TLS และจำกัด network access; ประเมิน rate limit ที่ edge เพิ่มตาม traffic จริง
 
 - [x] **2. Structured logging + error tracking**
-  - โค้ด: `backend/app/core/logging.py` (`JsonFormatter`, `request_id_var`), `backend/app/core/errors.py` (`RequestContextMiddleware`, `capture_exception`)
+  - โค้ด: `backend/app/core/logging.py` (`JsonFormatter`, `request_id_var`), `backend/app/core/errors.py` (`RequestContextMiddleware`, `capture_exception`, bounded webhook queue/retry/flush)
   - Env vars (เพิ่มใน `.env.example`): `LOG_FORMAT=json` (`json` หรือ `text`), `ERROR_TRACKING_WEBHOOK_URL=` (เว้นว่าง = log อย่างเดียว)
-  - ทุก HTTP response มี header `X-Request-ID`, unhandled exception ส่งกลับ `500` แบบ sanitized JSON พร้อม `request_id` โดยไม่รั่ว traceback หรือ secrets
+  - ทุก HTTP response มี header `X-Request-ID`, unhandled exception ส่งกลับ `500` แบบ sanitized JSON; webhook ใช้ HTTPS, allowlist fields, queue สูงสุด 1,000 รายการ, worker เดียว, retry 3 ครั้ง และ dropped counter โดยไม่ส่ง exception text/args/locals
   - Test: `backend/tests/test_rate_limit_logging.py`, `backend/tests/test_startup_logging.py`
   - [ ] ก่อนใช้งานจริง: ตั้งค่า `ERROR_TRACKING_WEBHOOK_URL` และ/หรือเชื่อม log aggregator (เช่น Loki / Cloud Logging / Sentry ingest webhook) และทดสอบการแจ้งเตือนเมื่อเกิด error จริง
 
-- [x] **3. Backup & Restore ฐานข้อมูล**
+- [ ] **3. Backup & Restore ฐานข้อมูล** *(ยังไม่พร้อม production)*
   - สคริปต์: `backend/scripts/backup_db.sh`, `backend/scripts/restore_db.sh` (รองรับทั้ง Docker Compose และ PostgreSQL ภายนอก)
-  - สร้างไฟล์ `.dump` (custom format) + `.sha256` checksum, ตรวจความถูกต้องด้วย `pg_restore --list`, ลบไฟล์เก่าตาม `--keep-days` (ค่าเริ่มต้น 14 วัน), และเพิ่ม `backups/` ใน `.gitignore`
+  - backup ใหม่เข้ารหัสด้วย `age` ก่อนเขียน `.dump.age`, สร้าง `.sha256` + manifest และ restore ตรวจ checksum/manifest/archive ก่อนเขียน
+  - **ยังขาด:** off-site/object-storage copy และ restore drill ที่สำเร็จบนฐานทดสอบ
   - ตัวอย่างคำสั่ง:
     ```bash
     ./backend/scripts/backup_db.sh --keep-days 14
-    ./backend/scripts/restore_db.sh backups/<file>.dump --confirm
+    ./backend/scripts/restore_db.sh backups/<file>.dump.age --confirm
     ```
-  - [ ] ก่อนใช้งานจริง: ตั้ง cron/scheduler สำรองข้อมูลทุกวัน, สำรองไว้คนละเครื่อง/object storage ที่เข้ารหัส, และ**ซ้อมกู้คืนจริง (restore drill)** อย่างน้อย 1 ครั้ง
+  - [ ] ตั้งเวลาอัตโนมัติยังไม่ได้ติดตั้ง (ผู้ใช้เลือกให้บันทึกคำสั่งไว้ใน README เท่านั้น); ตัวอย่าง cron คือทุกวัน 02:00 และเก็บ 14 วัน
+  - [ ] ก่อนใช้งานจริง: ตั้ง `BACKUP_AGE_RECIPIENT` และเก็บ private identity แยกออฟไลน์; เลือกปลายทาง off-site แล้ว**ซ้อมกู้คืนจริง (restore drill)** บนฐานทดสอบอย่างน้อย 1 ครั้ง
 
 - [x] **4. หน้า `/status` ใช้งานได้แม้ backend บางส่วนล่ม**
   - Backend: `backend/app/api/v1/status.py` แยก `try/except SQLAlchemyError` ระหว่าง query `observation` กับ `area`/`risk_score` เพื่อให้ส่วนที่ยังใช้งานได้ตอบกลับต่อได้
@@ -41,19 +44,27 @@
 
 - [x] **6. หน้านโยบายความเป็นส่วนตัว (PDPA)**
   - หน้าใหม่: `frontend/app/privacy/page.tsx` (ข้อความทั้งหมดอยู่ใน `frontend/messages/th.json`) และลิงก์จาก footer ทุกหน้า
-  - ระบุข้อมูลที่เก็บจริง (Web Push keys, รายงานชุมชนที่ปัดพิกัด 3 ตำแหน่ง, `chat_log` ที่กรองเบอร์โทร/ชื่อเบื้องต้น) และข้อมูลที่ไม่เก็บ (ไม่มีชื่อ เบอร์โทร อีเมล ของผู้ใช้ทั่วไป ไม่มีโฆษณา)
+  - แชตใหม่ไม่บันทึกข้อความ คำตอบ หรือข้อมูลเครื่องมือ; เก็บเฉพาะ `chat_audit` ที่มี request ID, ประเภทคำถาม และเวลา
+  - ลบ `chat_audit` เมื่อครบ 90 วันด้วย worker รายวัน
+  - ข้อความก่อนปรับนโยบายยังคงอยู่ใน `chat_log` ตามการตัดสินใจให้เก็บข้อมูลเดิม และ chatbot ไม่อ่านประวัติเหล่านี้แล้ว
+  - มีการกรอง PII บางรูปแบบก่อนส่งข้อความให้ OpenRouter แต่ไม่รับประกันการตรวจจับครบทุกกรณี
   - [ ] **ก่อนใช้งานจริง:** แทนที่ข้อความ placeholder ใน `privacy.controllerBody` ด้วยชื่อหน่วยงาน/ผู้ควบคุมข้อมูล ที่อยู่ และอีเมลติดต่อจริง และให้ฝ่ายกฎหมายตรวจทาน
 
-- [x] **7. Load test สำหรับการส่ง push ไปผู้ใช้ทุกคนในตำบลนำร่อง**
-  - สคริปต์: `backend/scripts/load_test_push.py` (ใช้ `FakeLoadSender` ไม่ยิง network จริง และ**ปฏิเสธการรันกับฐานข้อมูลที่ไม่ได้ลงท้าย `_test`**)
+- [ ] **7. Load test ส่ง push จริงไปผู้ใช้ทุกคนในตำบลนำร่อง** *(simulation เสร็จ; staging จริงยังไม่ทำ)*
+  - สคริปต์: `backend/scripts/load_test_push.py` ใช้ `FakeLoadSender` ไม่ยิง network จริง; ตรวจ IP/port/database กับ allowlist และ `ops_environment`, ปฏิเสธ production, ใช้เฉพาะ alert/subscription ของ run และ cleanup ด้วย `run_id`
   - ตัวอย่างคำสั่ง:
     ```bash
-    cd backend && POSTGRES_DB=rainburst_test uv run python scripts/load_test_push.py \
+    cp backend/data/load_test_targets.example.json backend/data/load_test_targets.json
+    # เติม address/port/database ที่ตรวจสอบแล้ว และตั้ง marker ops_environment เป็น test
+    cd backend && uv run python scripts/load_test_push.py \
+      --target-config data/load_test_targets.json --environment test \
       --subscribers 1000 --area-id 990101 --failure-every 50 --gone-every 100 --max-seconds 60
     ```
-  - [ ] **ก่อนใช้งานจริง:** กำหนดจำนวนผู้ใช้เป้าหมายจริงของตำบลนำร่อง และจำลอง latency ของ push service จริง (`--latency-ms`) เพื่อประเมินว่า `dispatch()` แบบ synchronous เพียงพอหรือควรเปลี่ยนเป็น worker pool/concurrency
+  - [ ] สคริปต์รองรับเฉพาะการจำลองด้วย sender ปลอม ยังไม่รองรับการยิง push จริง; ก่อนทดสอบ staging จริงต้องเพิ่ม consent แบบชัดเจนและ allowlist subscription ที่ยินยอม และกำหนดจำนวน/latency ตามผู้ใช้จริง
+  - หาก process ถูกหยุดกลางทาง ให้ใช้ `--cleanup-run-id <32-hex>` กับ target/environment เดิม เพื่อลบเฉพาะข้อมูลของ run นั้น
 
-- [ ] **8. ตรวจสอบเบอร์ฉุกเฉินและ action templates กับผู้เชี่ยวชาญ** *(รอมนุษย์/ผู้เชี่ยวชาญตรวจและลงนาม — ระบบยังคง `review_status: draft`)*
+- [ ] **8. ตรวจสอบเบอร์ฉุกเฉินและ action templates กับผู้เชี่ยวชาญ** *(รอผู้เชี่ยวชาญกรอกและลงนาม — ระบบยังคง `review_status: draft`)*
+  - เพิ่ม CSV sign-off ด้วย `backend/app/scripts/review_action_templates.py`; ระบบยืนยันว่า CSV ตรงกับเนื้อหาฉบับที่ export และ `--apply` เขียนเฉพาะ metadata ผู้ตรวจ
 
 ---
 

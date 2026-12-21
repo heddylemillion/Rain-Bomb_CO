@@ -34,17 +34,18 @@ export type AreaPageData =
   | { status: "unavailable" }
   | { status: "ok"; area: AreaDetail; risk: RiskSection; history: Section<RiskHistory> };
 
-export interface StatusPageData {
-  mode: "ok" | "partial" | "unavailable";
-  status: StatusResponse | null;
-  fallbackAreas: {
-    area_id: number;
-    name_th: string;
-    latest_computed_at: string | null;
-    is_stale: boolean;
-    is_simulated: boolean;
-  }[];
-}
+type FallbackStatusArea = {
+  area_id: number;
+  name_th: string;
+  latest_computed_at: string | null;
+  is_stale: boolean;
+  is_simulated: boolean;
+};
+
+export type StatusPageData =
+  | { mode: "ok" | "degraded" | "down"; status: StatusResponse; fallbackAreas: [] }
+  | { mode: "partial"; status: null; fallbackAreas: FallbackStatusArea[] }
+  | { mode: "unavailable"; status: null; fallbackAreas: [] };
 
 function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
@@ -170,7 +171,7 @@ export async function loadStatusPage(
   ]);
 
   if (statusRes.status === "fulfilled") {
-    return { mode: "ok", status: statusRes.value, fallbackAreas: [] };
+    return { mode: statusRes.value.mode, status: statusRes.value, fallbackAreas: [] };
   }
   report("status", statusRes.reason);
 

@@ -15,7 +15,7 @@ Web-App (PWA) แจ้งเตือนความเสี่ยงน้ำ
 
 ```bash
 cp .env.example .env     # ทำครั้งแรกครั้งเดียว
-docker compose up -d     # db + backend + worker + frontend
+docker compose up -d     # db + redis + backend + worker + frontend
 docker compose ps        # รอจน db, backend, frontend ขึ้นว่า healthy
 
 docker compose exec backend alembic upgrade head          # สร้างตารางในฐานข้อมูล
@@ -41,7 +41,7 @@ docker compose down              # หยุดทั้งหมด ข้อ�
 docker compose down -v           # หยุดและลบข้อมูลทั้งหมด
 ```
 
-## service ทั้งสี่
+## service ทั้งห้า
 
 | service | คืออะไร |
 |---|---|
@@ -104,6 +104,34 @@ docker compose exec backend alembic revision --autogenerate -m "describe the cha
 
 ข้อมูลตั้งต้นของตำบลอยู่ใน `backend/data/seed/` และโหลดด้วย `python -m app.scripts.seed` รันซ้ำได้โดยไม่เกิดแถวซ้ำ
 ไฟล์ที่มีอยู่ตอนนี้เป็น**ตำบลสมมติ** ทั้งหมดและติดป้าย `is_simulated` รูปแบบไฟล์อยู่ใน [`backend/data/seed/README.md`](backend/data/seed/README.md)
+
+### Backup และ restore
+
+ติดตั้ง `age` CLI บนเครื่อง backup/restore แล้วสร้าง identity แยกจากโฟลเดอร์ backup:
+
+```bash
+age-keygen -o "$HOME/.config/rainburst/backup-identity.txt"
+```
+
+นำค่า `# recipient: age1...` ที่ `age-keygen` แสดงไปใส่ `BACKUP_AGE_RECIPIENT` ใน `.env`
+และตั้ง `BACKUP_AGE_IDENTITY` เป็น path ของ identity file บนเครื่อง restore; เก็บ private identity แยกออฟไลน์และห้าม commit.
+
+สร้าง backup แบบ age-encrypted custom format พร้อม SHA-256, manifest และตรวจอ่าน archive หลังถอดรหัส:
+
+```bash
+./backend/scripts/backup_db.sh --mode docker --keep-days 14
+./backend/scripts/restore_db.sh backups/<file>.dump.age --confirm --mode docker
+```
+
+backup ใหม่เข้ารหัสก่อนเขียนไฟล์สุดท้าย แต่ยังเก็บไว้ local-only ไม่มี off-site copy และยังไม่ได้ซ้อม restore จริงบนฐานทดสอบ
+
+ผู้ใช้เลือกให้บันทึกเพียงขั้นตอนการตั้งเวลา ยังไม่ได้ติดตั้ง scheduler บนเครื่องใด หากต้องการรันทุกวันเวลา 02:00 ตาม timezone ของ host ให้เพิ่ม cron entry นี้โดยแทนที่ path ด้วยตำแหน่ง checkout จริง:
+
+```cron
+0 2 * * * cd /ABSOLUTE/PATH/TO/REPOSITORY && ./backend/scripts/backup_db.sh --mode docker --keep-days 14
+```
+
+ให้ตรวจ log/ผลสำเร็จเป็นประจำ และก่อน production ต้องคัดลอก backup ไปยังที่เก็บอีกแห่งที่เข้ารหัส พร้อมซ้อม restore บนฐานทดสอบ ห้ามทดลอง restore ทับฐาน staging หรือ production
 
 ## worker: ดึงข้อมูลและคำนวณคะแนน
 
@@ -266,9 +294,10 @@ Web Push บนมือถือใช้ได้เฉพาะหน้า�
 backend ที่รันบนเครื่องจะต่อฐานข้อมูลที่ `POSTGRES_HOST`:`POSTGRES_PORT` ใน `.env` (ค่าเริ่มต้นคือ db ของ compose ที่ `localhost:5432`)
 
 ```bash
-# Backend
+# Backend (รันบน host; ต้องมี Redis ที่เข้าถึงได้จาก RATE_LIMIT_REDIS_URL)
 cd backend
 uv sync
+docker compose up -d db                       # Redis ใน Compose ไม่ publish port ออก host
 uv run alembic upgrade head                 # สร้างตาราง
 uv run python -m app.scripts.seed           # โหลดตำบลตัวอย่าง
 uv run uvicorn app.main:app --reload        # http://localhost:8000/health
@@ -395,7 +424,7 @@ cd backend && uv run python -m app.scripts.export_openapi ../frontend/lib/openap
 cd ../frontend && pnpm gen:api
 ```
 
-test ของ backend ต้องมี db ของ compose รันอยู่ (`docker compose up -d db`) เพราะทดสอบกับ PostgreSQL จริง
+test ของ backend ต้องมี db ของ compose รันอยู่ (`docker compose up -d db`) เพราะทดสอบกับ PostgreSQL จริง; rate-limit Redis ถูกจำลองใน test และไม่ต้องเปิด service
 test ใช้ฐานข้อมูลแยกชื่อ `<POSTGRES_DB>_test` และ `<POSTGRES_DB>_migration_test` ซึ่งถูกสร้างใหม่ทุกครั้งที่รัน ข้อมูลในฐานข้อมูลหลักจะไม่ถูกแตะ
 
 test ฝั่ง frontend ใช้ Vitest (`pnpm test`) และ Playwright (`pnpm test:e2e` ดูหัวข้อ "หน้าเว็บ (frontend)") ทั้งคู่ไม่ต้องมี backend รันอยู่

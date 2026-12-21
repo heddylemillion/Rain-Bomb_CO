@@ -70,7 +70,7 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DEL
 ## `action_templates_th.yaml`
 
 ข้อความการเตือนและการแจ้งเตือนทดสอบทั้งหมด (CLAUDE.md หัวข้อ 7) **ตอนนี้เป็นร่างที่ทีมพัฒนาเขียนไว้** (`review_status: draft`)
-ต้องให้ผู้เชี่ยวชาญด้านภัยพิบัติตรวจก่อนนำร่อง เมื่อตรวจแล้วให้เปลี่ยนเป็น `review_status: reviewed` และใส่ `reviewed_by` (ใคร เมื่อไร)
+ต้องให้ผู้เชี่ยวชาญด้านภัยพิบัติตรวจก่อนนำร่อง เมื่อตรวจแล้วให้เปลี่ยนเป็น `review_status: reviewed` พร้อม `reviewed_by` และ `reviewed_at`
 
 | ส่วน | ความหมาย |
 |---|---|
@@ -84,3 +84,16 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DEL
 - ถ้าต้องการวงเล็บปีกกาจริงในข้อความ ให้เขียน `{{` หรือ `}}`
 - ไฟล์ที่ใช้ placeholder อื่น key ซ้ำ หรือขาด tier ใด ทำให้ worker ไม่ยอมเริ่ม (จึงรู้ทันที) ส่วน `/api/v1/alerts/active` ยังแสดงการเตือนแต่ไม่มีรายการเตรียมตัว
 - backend และ worker อ่านไฟล์นี้ครั้งเดียวตอนเริ่ม แก้แล้วต้อง `docker compose restart backend worker`
+
+### ส่งให้ผู้เชี่ยวชาญตรวจ
+
+สร้าง CSV สำหรับข้อความปัจจุบัน แล้วให้ผู้เชี่ยวชาญกรอก `review_status=reviewed`, ชื่อผู้ตรวจ และเวลา ISO 8601 พร้อม timezone ให้ครบทั้งสามแถว:
+
+```bash
+cd backend
+uv run python -m app.scripts.review_action_templates export --output data/seed/action_templates_review.csv
+uv run python -m app.scripts.review_action_templates import data/seed/action_templates_review.csv
+uv run python -m app.scripts.review_action_templates import data/seed/action_templates_review.csv --apply
+```
+
+คำสั่ง import ปกติเป็นการตรวจอย่างเดียว; `--apply` เขียนเฉพาะ metadata ผู้ตรวจลง YAML ไม่แก้เนื้อหาข้อความ ถ้าข้อความใน CSV หรือ YAML เปลี่ยนหลัง export ระบบจะปฏิเสธไฟล์เก่า ให้แก้ YAML, export ใหม่ และให้ผู้เชี่ยวชาญลงนามกับฉบับล่าสุด CSV ไม่ถือเป็นการรับรองจนกว่าผู้เชี่ยวชาญจริงจะกรอกและสั่ง `--apply`

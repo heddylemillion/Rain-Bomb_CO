@@ -259,9 +259,14 @@ push ระดับ `high` ส่งด้วย header `Urgency: high` ระ�
 
 ### GET /api/v1/status
 
-ตอบ `200` เสมอเมื่อฐานข้อมูลใช้งานได้ ใช้ทำหน้าสถานะสาธารณะ (`/status`) และตรวจว่า worker ยังทำงานอยู่
-root มี metadata ที่รวมจากแหล่งข้อมูลและคะแนน: `computed_at` เป็นเวลาข้อมูลล่าสุด หรือเวลา check เมื่อยังไม่มีข้อมูล และ `is_simulated`
-เป็น `true` เมื่อข้อมูลแหล่งใดหรือคะแนนใดเป็นข้อมูลจำลอง; แต่ละ source/area มี metadata ของตัวเองด้วย
+ตอบ `200` เมื่อ `mode` เป็น `ok` หรือ `degraded`; ตอบ `503` เมื่อฐานข้อมูลใช้ไม่ได้และ `mode` เป็น `down`
+ใช้ทำหน้าสถานะสาธารณะ (`/status`) โดยไม่ยิง probe ไปยัง LLM หรือ push provider แต่ใช้ health result ล่าสุดที่ API/worker บันทึกไว้; ตรวจ Redis สำหรับ rate limit โดยตรง
+
+- `components`: สถานะ `database`, `scheduler`, `rain_data`, `llm`, `push` และ `rate_limit_store`; แต่ละรายการมี `status`, `detail` จากชุดค่าที่กำหนดไว้ และ `checked_at`
+- `mode`: `ok` เมื่อทุกส่วนปกติ, `degraded` เมื่อมีบางส่วนไม่ปกติ, `down` เมื่อฐานข้อมูลใช้ไม่ได้
+- `data_as_of`: เวลาของข้อมูลฝนล่าสุด หรือ `null` เมื่อยังไม่มีข้อมูลฝน
+- `SCHEDULER_STALE_MINUTES` (ค่าเริ่มต้น 30) กำหนดอายุสูงสุดของ health result จาก worker; `RAIN_DATA_STALE_MINUTES` (ค่าเริ่มต้น 90) กำหนดอายุสูงสุดของข้อมูลฝน
+- `computed_at` เป็นเวลาข้อมูลล่าสุด หรือเวลา check เมื่อยังไม่มีข้อมูล และ `is_simulated` เป็น `true` เมื่อข้อมูลแหล่งใดหรือคะแนนใดเป็นข้อมูลจำลอง; แต่ละ source/area มี metadata ของตัวเองด้วย
 
 - `sources`: แหล่งที่ตั้งไว้ใน `INGEST_ADAPTERS` (ตามลำดับ) ตามด้วยแหล่งอื่นที่เคยมีข้อมูลในฐานข้อมูล
   - `latest_observed_at`: เวลาของค่าที่วัดได้ล่าสุด, `latest_forecast_issued_at`: เวลาออกพยากรณ์ล่าสุด
@@ -287,6 +292,18 @@ curl http://localhost:8000/api/v1/status
 
 ```json
 {
+  "mode": "degraded",
+  "components": {
+    "database": {"status": "ok", "detail": "healthy", "checked_at": "2026-12-09T10:07:00Z"},
+    "scheduler": {"status": "degraded", "detail": "not_checked", "checked_at": "2026-12-09T10:07:00Z"},
+    "rain_data": {"status": "degraded", "detail": "stale", "checked_at": "2026-12-09T10:07:00Z"},
+    "llm": {"status": "degraded", "detail": "not_configured", "checked_at": "2026-12-09T10:07:00Z"},
+    "push": {"status": "degraded", "detail": "not_configured", "checked_at": "2026-12-09T10:07:00Z"},
+    "rate_limit_store": {"status": "ok", "detail": "healthy", "checked_at": "2026-12-09T10:07:00Z"}
+  },
+  "data_as_of": null,
+  "computed_at": "2026-12-09T10:07:00Z",
+  "is_simulated": false,
   "checked_at": "2026-12-09T10:07:00Z",
   "stale_threshold_minutes": 90,
   "sources": [

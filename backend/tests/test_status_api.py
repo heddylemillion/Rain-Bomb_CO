@@ -4,8 +4,12 @@ from typing import Any
 import pytest
 from conftest import API_NOW
 from fastapi.testclient import TestClient
+from redis.exceptions import RedisError
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.main import app
 from app.models import Area, Observation
@@ -30,6 +34,10 @@ def _status(client: TestClient) -> dict[str, Any]:
 
 def test_with_no_data_the_configured_source_is_listed_as_stale(client: TestClient) -> None:
     body = _status(client)
+    assert body["mode"] == "degraded"
+    assert body["components"]["rate_limit_store"]["status"] == "ok"
+    assert body["components"]["rain_data"]["status"] == "degraded"
+    assert body["components"]["rain_data"]["detail"] == "stale"
     assert body["checked_at"] == "2026-12-09T10:07:00Z"
     assert body["computed_at"] == "2026-12-09T10:07:00Z"
     assert body["is_simulated"] is False
@@ -48,6 +56,150 @@ def test_with_no_data_the_configured_source_is_listed_as_stale(client: TestClien
         }
     ]
     assert body["areas"] == []
+
+
+def test_status_reports_cached_component_health_and_rain_freshness(
+    client: TestClient, seeded: Session
+) -> None:
+    _cycle(seeded, NOW - timedelta(minutes=10))
+    for component, state, detail in (
+        ("scheduler", "ok", "healthy"),
+        ("llm", "down", "provider_error"),
+        ("push", "ok", "healthy"),
+    ):
+        seeded.execute(
+            text(
+                "INSERT INTO component_health (component, status, detail, checked_at) "
+                "VALUES (:component, :status, :detail, :checked_at)"
+            ),
+            {
+                "component": component,
+                "status": state,
+                "detail": detail,
+                "checked_at": NOW,
+            },
+        )
+    seeded.commit()
+
+    body = _status(client)
+
+    assert body["mode"] == "degraded"
+    assert body["data_as_of"] == "2026-12-09T09:00:00Z"
+    assert body["components"]["database"]["status"] == "ok"
+    assert body["components"]["scheduler"]["status"] == "ok"
+    assert body["components"]["rain_data"]["status"] == "ok"
+    assert body["components"]["llm"] == {
+        "status": "down",
+        "detail": "provider_error",
+        "checked_at": "2026-12-09T10:07:00Z",
+    }
+    assert body["components"]["push"]["status"] == "ok"
+    assert body["components"]["rate_limit_store"]["status"] == "ok"
+
+
+def test_status_reports_rate_limit_store_failure(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class BrokenRedis:
+        def ping(self) -> None:
+            raise RedisError("connection refused")
+
+    monkeypatch.setattr(rate_limit, "get_redis_client", lambda: BrokenRedis())
+
+    body = _status(client)
+
+    assert body["mode"] == "degraded"
+    assert body["components"]["rate_limit_store"] == {
+        "status": "down",
+        "detail": "unreachable",
+        "checked_at": "2026-12-09T10:07:00Z",
+    }
+
+
+def test_stale_scheduler_health_is_degraded(client: TestClient, seeded: Session) -> None:
+    _cycle(seeded, NOW - timedelta(minutes=10))
+    seeded.execute(
+        text(
+            "INSERT INTO component_health (component, status, detail, checked_at) "
+            "VALUES ('scheduler', 'ok', 'healthy', :checked_at)"
+        ),
+        {"checked_at": NOW - timedelta(minutes=31)},
+    )
+    seeded.execute(
+        text(
+            "INSERT INTO component_health (component, status, detail, checked_at) "
+            "VALUES ('llm', 'ok', 'healthy', :checked_at), "
+            "('push', 'ok', 'healthy', :checked_at)"
+        ),
+        {"checked_at": NOW},
+    )
+    seeded.commit()
+
+    body = _status(client)
+
+    assert body["components"]["scheduler"]["status"] == "degraded"
+    assert body["components"]["scheduler"]["detail"] == "stale"
+    assert body["mode"] == "degraded"
+
+
+def test_push_failure_is_degraded(
+    client: TestClient,
+    seeded: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core.config import get_settings
+
+    _cycle(seeded, NOW - timedelta(minutes=10))
+    for component, state, detail in (
+        ("scheduler", "ok", "healthy"),
+        ("llm", "ok", "healthy"),
+        ("push", "down", "dispatch_error"),
+    ):
+        seeded.execute(
+            text(
+                "INSERT INTO component_health (component, status, detail, checked_at) "
+                "VALUES (:component, :status, :detail, :checked_at)"
+            ),
+            {
+                "component": component,
+                "status": state,
+                "detail": detail,
+                "checked_at": NOW,
+            },
+        )
+    seeded.commit()
+    monkeypatch.setenv("VAPID_PUBLIC_KEY", "public-test-key")
+    monkeypatch.setenv("VAPID_PRIVATE_KEY", "private-test-key")
+    get_settings.cache_clear()
+
+    body = _status(client)
+
+    assert body["mode"] == "degraded"
+    assert body["components"]["push"]["status"] == "down"
+    assert body["components"]["push"]["detail"] == "dispatch_error"
+
+
+def test_database_failure_returns_safe_down_status(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def fail_execute(*_args: Any, **_kwargs: Any) -> Any:
+        raise SQLAlchemyError("postgresql://user:SECRET@db")
+
+    monkeypatch.setattr(Session, "execute", fail_execute)
+
+    response = client.get("/api/v1/status")
+
+    assert response.status_code == 503
+    body = response.json()
+    assert body["mode"] == "down"
+    assert body["components"]["database"]["status"] == "down"
+    assert body["components"]["database"]["detail"] == "unreachable"
+    assert "SECRET" not in response.text
+    assert "postgresql://" not in response.text
+    assert "SECRET" not in caplog.text
+    assert "postgresql://" not in caplog.text
 
 
 def test_fresh_data_is_reported_per_source_and_area(client: TestClient, seeded: Session) -> None:
@@ -77,6 +229,9 @@ def test_old_data_is_reported_as_stale(client: TestClient, seeded: Session) -> N
     _cycle(seeded, NOW - timedelta(hours=3))
     body = _status(client)
     assert body["sources"][0]["is_stale"] is True
+    assert body["components"]["rain_data"]["status"] == "degraded"
+    assert body["components"]["rain_data"]["detail"] == "stale"
+    assert body["data_as_of"] == "2026-12-09T07:00:00Z"
     assert all(area["is_stale"] is True for area in body["areas"])
 
 
@@ -107,8 +262,13 @@ def test_a_source_that_is_no_longer_configured_is_still_shown(
 
 def test_the_status_schema_is_documented() -> None:
     spec = TestClient(app).get("/openapi.json").json()
-    ok = spec["paths"]["/api/v1/status"]["get"]["responses"]["200"]
+    operation = spec["paths"]["/api/v1/status"]["get"]
+    ok = operation["responses"]["200"]
     assert ok["content"]["application/json"]["schema"]["$ref"].endswith("/StatusResponse")
+    unavailable = operation["responses"]["503"]
+    assert unavailable["content"]["application/json"]["schema"]["$ref"].endswith(
+        "/StatusResponse"
+    )
 
 
 def test_during_a_drill_the_drill_source_is_the_configured_one(

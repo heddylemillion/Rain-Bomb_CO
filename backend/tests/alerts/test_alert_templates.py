@@ -123,6 +123,19 @@ def test_the_test_notification_may_only_use_the_time(tmp_path: Path) -> None:
         load_templates(write(tmp_path, text))
 
 
+def test_reviewed_templates_need_a_named_reviewer_and_timezone(tmp_path: Path) -> None:
+    reviewed = VALID.replace("review_status: draft", "review_status: reviewed").replace(
+        "reviewed_by: null", 'reviewed_by: "Expert"'
+    )
+    with pytest.raises(TemplateError, match="reviewed_at"):
+        load_templates(write(tmp_path, reviewed))
+
+    reviewed = reviewed.replace(
+        "reviewed_by: \"Expert\"", 'reviewed_at: "2026-12-10T12:00:00+07:00"\nreviewed_by: "Expert"'
+    )
+    load_templates(write(tmp_path, reviewed))
+
+
 @pytest.mark.parametrize("tier", ["medium", "high"])
 def test_both_tiers_need_a_general_template(tmp_path: Path, tier: str) -> None:
     other = "high" if tier == "medium" else "medium"

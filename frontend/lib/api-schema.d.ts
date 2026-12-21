@@ -428,7 +428,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Freshness of sources and scores
+         * System health and freshness of sources and scores
          * @description Freshness of each source and each area's latest score. Needs no login.
          */
         get: operations["get_status"];
@@ -1099,6 +1099,27 @@ export interface components {
             /** Verified */
             verified: boolean;
         };
+        /**
+         * ComponentHealthStatus
+         * @description Safe, cached status for one named system component.
+         */
+        ComponentHealthStatus: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Detail
+             * @enum {string}
+             */
+            detail: "healthy" | "stale" | "unreachable" | "not_checked" | "not_configured" | "failed" | "provider_error" | "dispatch_error";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded" | "down";
+        };
         /** CompoundComponent */
         CompoundComponent: {
             /** Bonus */
@@ -1689,7 +1710,7 @@ export interface components {
         };
         /**
          * StatusResponse
-         * @description System status: how fresh each data source and each area's score is.
+         * @description System component health and freshness of each source and area's score.
          */
         StatusResponse: {
             /** Areas */
@@ -1699,6 +1720,10 @@ export interface components {
              * Format: date-time
              */
             checked_at: string;
+            /** Components */
+            components: {
+                [key: string]: components["schemas"]["ComponentHealthStatus"];
+            };
             /**
              * Computed At
              * Format: date-time
@@ -1706,6 +1731,8 @@ export interface components {
              * @example 2026-12-12T08:30:00Z
              */
             computed_at: string;
+            /** Data As Of */
+            data_as_of: string | null;
             /**
              * Is Simulated
              * @description True when the represented data is simulated
@@ -1713,6 +1740,11 @@ export interface components {
              * @example false
              */
             is_simulated: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "ok" | "degraded" | "down";
             /** Sources */
             sources: components["schemas"]["SourceStatus"][];
             /** Stale Threshold Minutes */
@@ -2552,6 +2584,15 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusResponse"];
+                };
+            };
+            /** @description Database is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -24,6 +24,8 @@ Web-App (PWA) ที่แจ้งเตือนความเสี่ยง
 6. **ห้าม commit secrets** ทุก key ต้องอยู่ใน `.env` และให้อัปเดต `.env.example` ทุกครั้งที่เพิ่มตัวแปร
 7. **ห้ามเดา API ของหน่วยงานภายนอก** (X-Weather, TMD, thaiwater, กรมอุทกศาสตร์) ให้เขียนเป็น adapter ที่มี interface ชัดเจน + mock fixture ถ้าไม่แน่ใจ endpoint หรือ format ให้ถามผู้ใช้
 8. **PDPA**: ไม่เก็บชื่อหรือเบอร์โทรใน MVP พิกัดจากรายงานชุมชนให้ปัดเหลือทศนิยม 3 ตำแหน่ง (ประมาณ 100 ม.) ผู้ใช้ทั่วไปไม่ต้องล็อกอิน
+9. **Rate limit**: chat และ reports ใช้ Redis แบบ shared; ถ้า Redis ล่มให้ fail-closed ด้วย 503 ยกเว้นข้อความฉุกเฉินที่ต้อง bypass ก่อนเรียก limiter
+10. **Proxy trust**: `TRUSTED_PROXY_IPS` เป็น IP/CIDR ที่ระบุ proxy จริงเท่านั้น; ห้ามใช้ `*` หรือ parse `X-Forwarded-For` เอง ให้ Uvicorn เป็นผู้จัดการ proxy headers
 
 ## 3. Tech Stack
 
@@ -35,6 +37,7 @@ Web-App (PWA) ที่แจ้งเตือนความเสี่ยง
 | Backend | FastAPI (Python 3.11+) + Pydantic v2 |
 | ORM / Migration | SQLAlchemy 2.x + Alembic |
 | Database | PostgreSQL 16 + PostGIS + pgvector (สำหรับ RAG) |
+| Shared rate limit | Redis; local Compose ปิด persistence และ production ต้องใช้ network/auth/TLS ที่เหมาะสม |
 | Scheduler | APScheduler รันเป็น process แยก (`worker`) |
 | Push (server) | `pywebpush` |
 | Chatbot | Anthropic-compatible SDK (tool use) ผ่าน OpenRouter โดยกำหนด `OPENROUTER_MODEL` ใน env ห้าม hardcode |
@@ -112,7 +115,8 @@ rainburst/
 | `push_subscription` | `id`, `endpoint`, `p256dh`, `auth`, `area_ids` (int[]), `created_at`, `last_success_at` |
 | `alert_ack` | `alert_id`, `subscription_id`, `acked_at` |
 | `community_report` | `id`, `area_id`, `alert_id` (nullable), `flooded` (bool), `depth_cm` (nullable), `photo_url`, `lat`, `lon` (ปัดแล้ว), `created_at`, `verified` |
-| `chat_log` | `id`, `session_id`, `question`, `answer`, `tools_called` (JSONB), `data_version`, `created_at` |
+| `chat_log` | ข้อมูลบทสนทนาเดิมก่อนใช้นโยบาย metadata-only; ไม่บันทึกหรืออ่านรายการใหม่ |
+| `chat_audit` | `id`, `request_id`, `category` (`emergency` / `normal`), `created_at`; ไม่มีข้อความผู้ใช้ |
 | `rag_document` | `id`, `source`, `chunk`, `embedding` (vector), `updated_at` |
 | `admin_user` | `id`, `email`, `password_hash`, `role` |
 | `sensor_device` / `sensor_reading` | **เฟสอนาคต** สร้างตารางไว้ได้ แต่ยังไม่ต้องทำ endpoint |
@@ -168,7 +172,9 @@ score = min(score, 100)
 - `agent.py` ทำงานเป็นลูป tool-use โดยใช้ tools: `get_risk(area_id)`, `get_forecast(area_id)`, `get_canal_level(area_id)`, `get_action_template(tier, user_type)`, `find_shelter(lat, lon)`, `search_knowledge(query)` (RAG)
 - System prompt อยู่ที่ `services/chatbot/prompts/system_th.md` และมีกฎดังนี้: ตอบภาษาไทยง่าย ๆ, บอกสิ่งที่ต้องทำก่อนแล้วค่อยบอกเหตุผล, แสดง "อัปเดตเมื่อ HH:MM", ใช้ตัวเลขจาก tools เท่านั้น, ถ้า tool ล้มเหลวหรือข้อมูลเก่าต้องบอกตรง ๆ, ห้ามสั่งอพยพ
 - `emergency.py` ทำงานก่อน LLM เสมอ (ดูกฎเหล็กข้อ 5) เบอร์ฉุกเฉินอยู่ใน config: `EMERGENCY_NUMBERS` (ค่าเริ่มต้น 191, 1669, 1784 ซึ่ง**ต้องตรวจสอบก่อนใช้งานจริง**)
-- บันทึกทุกคำตอบลง `chat_log` พร้อม `data_version`
+- ห้ามบันทึกข้อความ คำตอบ หรือ tool payload ของแชตใหม่; เก็บเฉพาะ metadata ใน `chat_audit`
+- ข้อมูล `chat_log` เก่าจะไม่ถูกอ่านโดย chatbot และห้ามลบหรือแก้ไขโดยไม่มีคำสั่งจากผู้ใช้
+- กรอง PII ที่ตรวจจับได้ก่อนส่งข้อความให้ LLM; ห้ามอ้างว่าการกรองครอบคลุม PII ทุกรูปแบบ
 - ถ้าผู้ใช้แจ้งว่าน้ำท่วมจริงระหว่างแชท ให้เสนอลิงก์ไปหน้ารายงาน
 
 ## 9. API (v1) — สรุป

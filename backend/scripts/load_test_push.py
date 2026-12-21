@@ -1,25 +1,31 @@
 """Load test for pushing an urgent alert to all subscribers in a pilot tambon.
 
 Uses a fake PushSender so no real push service is ever contacted, and strictly refuses to run
-against any database whose name does not end with `_test`.
+unless the live PostgreSQL address, port, database name and `ops_environment` marker match an
+explicit test/staging allowlist. Production is always refused.
 
 Usage:
-    cd backend && POSTGRES_DB=rainburst_test uv run python scripts/load_test_push.py \
+    cd backend && uv run python scripts/load_test_push.py \
+        --target-config data/load_test_targets.json --environment test \
         --subscribers 1000 --area-id 990101 --max-seconds 60
 """
 
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import math
+import re
 import sys
 import time
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +34,6 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.core.db import get_engine  # noqa: E402
 from app.models import Alert, AlertAck, AlertDelivery, Area, PushSubscription, RiskScore  # noqa: E402
-from app.scripts.seed import DATA_DIR, load_cn_table, load_tambons, seed_areas  # noqa: E402
 from app.services.alerts.dispatcher import DeliverySettings, dispatch  # noqa: E402
 from app.services.alerts.policy import PolicySettings  # noqa: E402
 from app.services.alerts.templates_th import get_templates  # noqa: E402
@@ -39,6 +44,113 @@ _SAMPLE_P256DH = (
     "BNXkhwwHDiDEdH3DLSg8C5Agq1zElIvPDXTodZnJW4epEa7scO7TPs3ctVCT0WV05IOZSxOG2dnDSAjI02tML6Q"
 )
 _SAMPLE_AUTH = "90JfksiTGKEQ8Ew6nsQOdQ"
+_ENVIRONMENTS = ("test", "staging", "production")
+
+
+@dataclass(frozen=True)
+class AllowedDatabase:
+    address: ipaddress.IPv4Network | ipaddress.IPv6Network
+    port: int
+    database: str
+
+
+@dataclass(frozen=True)
+class DatabaseIdentity:
+    address: ipaddress.IPv4Address | ipaddress.IPv6Address
+    port: int
+    database: str
+    environment: str
+
+
+def load_target_allowlist(path: Path) -> dict[str, tuple[AllowedDatabase, ...]]:
+    """Load exact database address, port and name allowlists for each environment."""
+    config = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict) or set(config) != set(_ENVIRONMENTS):
+        raise ValueError(f"target config must define exactly: {', '.join(_ENVIRONMENTS)}")
+    targets: dict[str, tuple[AllowedDatabase, ...]] = {}
+    for environment in _ENVIRONMENTS:
+        rows = config[environment]
+        if not isinstance(rows, list):
+            raise ValueError(f"{environment} target allowlist must be a list")
+        allowed: list[AllowedDatabase] = []
+        for row in rows:
+            if (
+                not isinstance(row, dict)
+                or set(row) != {"address", "port", "database"}
+                or not isinstance(row["address"], str)
+                or not isinstance(row["port"], int)
+                or isinstance(row["port"], bool)
+                or not 1 <= row["port"] <= 65535
+                or not isinstance(row["database"], str)
+                or not row["database"]
+            ):
+                raise ValueError(f"invalid {environment} database target entry")
+            network = ipaddress.ip_network(row["address"], strict=False)
+            if network.prefixlen == 0:
+                raise ValueError("database target addresses must not allow every IP")
+            allowed.append(
+                AllowedDatabase(
+                    address=network,
+                    port=row["port"],
+                    database=row["database"],
+                )
+            )
+        targets[environment] = tuple(allowed)
+    return targets
+
+
+def validate_database_identity(
+    environment: str,
+    identity: DatabaseIdentity,
+    targets: dict[str, tuple[AllowedDatabase, ...]],
+) -> None:
+    """Refuse production and require both the marker and an exact target allowlist match."""
+    if environment == "production":
+        raise RuntimeError("Production is never an allowed load-test target")
+    if environment not in ("test", "staging"):
+        raise RuntimeError("Load-test environment must be test or staging")
+    if identity.environment != environment:
+        raise RuntimeError(
+            f"Database marker is {identity.environment!r}, not requested {environment!r}"
+        )
+    if not any(
+        target.address.version == identity.address.version
+        and identity.address in target.address
+        and target.port == identity.port
+        and target.database == identity.database
+        for target in targets[environment]
+    ):
+        raise RuntimeError(
+            "Connected database address, port and name are not in the target allowlist"
+        )
+
+
+def verify_database_target(
+    engine: Engine,
+    environment: str,
+    targets: dict[str, tuple[AllowedDatabase, ...]],
+) -> DatabaseIdentity:
+    if environment == "production":
+        raise RuntimeError("Production is never an allowed load-test target")
+    with engine.connect() as connection:
+        address, port, database = connection.execute(
+            text(
+                "SELECT inet_server_addr()::text, inet_server_port(), current_database()"
+            )
+        ).one()
+        markers = connection.execute(
+            text("SELECT environment FROM ops_environment")
+        ).scalars().all()
+    if address is None or len(markers) != 1:
+        raise RuntimeError("Database address and one ops_environment marker are required")
+    identity = DatabaseIdentity(
+        address=ipaddress.ip_address(address),
+        port=int(port),
+        database=str(database),
+        environment=str(markers[0]),
+    )
+    validate_database_identity(environment, identity, targets)
+    return identity
 
 
 class FakeLoadSender:
@@ -89,6 +201,34 @@ def _percentile(values: list[float], pct: float) -> float:
     return round(ordered[idx], 3)
 
 
+def cleanup_load_test_run(session: Session, run_id: str) -> None:
+    """Delete only records tagged with this run ID; never remove areas or user rows."""
+    score_ids = select(RiskScore.id).where(
+        RiskScore.components.contains({"load_test_run_id": run_id})
+    )
+    alert_ids = select(Alert.id).where(Alert.risk_score_id.in_(score_ids))
+    session.execute(delete(AlertAck).where(AlertAck.alert_id.in_(alert_ids)))
+    session.execute(delete(AlertDelivery).where(AlertDelivery.alert_id.in_(alert_ids)))
+    session.execute(delete(Alert).where(Alert.id.in_(alert_ids)))
+    session.execute(delete(RiskScore).where(RiskScore.id.in_(score_ids)))
+    session.execute(
+        delete(PushSubscription).where(
+            PushSubscription.endpoint.like(f"%/loadtest-{run_id}-%")
+        )
+    )
+
+
+def cleanup_existing_run(run_id: str, environment: str, target_config: Path) -> None:
+    if not re.fullmatch(r"[a-f0-9]{32}", run_id):
+        raise ValueError("run ID must be 32 lowercase hexadecimal characters")
+    targets = load_target_allowlist(target_config)
+    engine = get_engine()
+    verify_database_target(engine, environment, targets)
+    with Session(engine) as session:
+        cleanup_load_test_run(session, run_id)
+        session.commit()
+
+
 def run_load_test(
     *,
     subscribers: int,
@@ -97,34 +237,25 @@ def run_load_test(
     failure_every: int,
     gone_every: int,
     max_seconds: float | None,
+    environment: str,
+    target_config: Path,
+    run_id: str,
 ) -> dict[str, object]:
+    if not re.fullmatch(r"[a-f0-9]{32}", run_id):
+        raise ValueError("run ID must be 32 lowercase hexadecimal characters")
+    targets = load_target_allowlist(target_config)
     engine = get_engine()
-    db_name = str(engine.url.database)
-    if not db_name.endswith("_test"):
-        raise RuntimeError(
-            f"Refusing to run load test against {db_name!r}: database name must end with '_test'"
-        )
+    identity = verify_database_target(engine, environment, targets)
+    print(f"load-test run_id={run_id}", file=sys.stderr, flush=True)
 
-    prefix = f"https://fcm.googleapis.com/fcm/send/loadtest-{uuid4().hex}-"
+    prefix = f"https://fcm.googleapis.com/fcm/send/loadtest-{run_id}-"
     now = datetime.now(UTC)
-    created_score_id: int | None = None
-    created_alert_id: int | None = None
-    seeded_here = False
 
     with Session(engine) as session:
         try:
             area = session.get(Area, area_id)
             if area is None:
-                seed_areas(
-                    session,
-                    load_tambons(DATA_DIR / "pilot_tambon.geojson"),
-                    load_cn_table(DATA_DIR / "cn_table.csv"),
-                )
-                session.commit()
-                seeded_here = True
-                area = session.get(Area, area_id)
-            if area is None:
-                raise RuntimeError(f"Area {area_id} does not exist even after seeding")
+                raise RuntimeError(f"Area {area_id} does not exist")
 
             score = RiskScore(
                 area_id=area_id,
@@ -132,7 +263,11 @@ def run_load_test(
                 valid_for=now,
                 score=92,
                 tier="high",
-                components={"missing_inputs": [], "load_test": True},
+                components={
+                    "missing_inputs": [],
+                    "load_test": True,
+                    "load_test_run_id": run_id,
+                },
                 compound_flag=True,
                 engine_version="rules-1.1.0",
                 data_version="load-test",
@@ -140,21 +275,18 @@ def run_load_test(
             )
             session.add(score)
             session.flush()
-            created_score_id = score.id
 
             alert = Alert(
                 area_id=area_id,
                 risk_score_id=score.id,
                 tier="high",
-                message_th="load test alert",
+                message_th=f"load-test:{run_id}",
                 status="sent",
                 approved_by=None,
                 created_at=now,
                 sent_at=now,
             )
             session.add(alert)
-            session.flush()
-            created_alert_id = alert.id
 
             session.add_all(
                 [
@@ -168,6 +300,14 @@ def run_load_test(
                 ]
             )
             session.commit()
+            alert_id = alert.id
+            subscription_ids = set(
+                session.scalars(
+                    select(PushSubscription.id).where(
+                        PushSubscription.endpoint.like(f"{prefix}%")
+                    )
+                )
+            )
 
             sender = FakeLoadSender(
                 latency_ms=latency_ms,
@@ -194,6 +334,8 @@ def run_load_test(
                 now=now,
                 settings=settings,
                 templates=get_templates(),
+                alert_ids={alert_id},
+                subscription_ids=subscription_ids,
             )
             elapsed = time.perf_counter() - started
             throughput = (sender.calls / elapsed) if elapsed > 0 else 0.0
@@ -203,6 +345,8 @@ def run_load_test(
                 ).all()
             )
             summary: dict[str, object] = {
+                "run_id": run_id,
+                "environment": identity.environment,
                 "area_id": area_id,
                 "subscribers": subscribers,
                 "calls": sender.calls,
@@ -221,19 +365,7 @@ def run_load_test(
             return summary
         finally:
             session.rollback()
-            if created_alert_id is not None:
-                session.execute(delete(AlertAck).where(AlertAck.alert_id == created_alert_id))
-                session.execute(
-                    delete(AlertDelivery).where(AlertDelivery.alert_id == created_alert_id)
-                )
-                session.execute(delete(Alert).where(Alert.id == created_alert_id))
-            if created_score_id is not None:
-                session.execute(delete(RiskScore).where(RiskScore.id == created_score_id))
-            session.execute(
-                delete(PushSubscription).where(PushSubscription.endpoint.like(f"{prefix}%"))
-            )
-            if seeded_here:
-                session.execute(delete(Area))
+            cleanup_load_test_run(session, run_id)
             session.commit()
 
 
@@ -245,12 +377,39 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--failure-every", type=int, default=0)
     parser.add_argument("--gone-every", type=int, default=0)
     parser.add_argument("--max-seconds", type=float, default=None)
+    parser.add_argument("--environment", choices=_ENVIRONMENTS, required=True)
+    parser.add_argument("--target-config", type=Path, required=True)
+    parser.add_argument("--run-id", default=uuid4().hex)
+    parser.add_argument("--cleanup-run-id", default=None)
     parser.add_argument("--json-out", type=Path, default=None)
     args = parser.parse_args(argv)
 
-    if args.subscribers <= 0:
-        print("ERROR: --subscribers must be positive", file=sys.stderr)
+    if (
+        args.subscribers <= 0
+        or args.latency_ms < 0
+        or args.failure_every < 0
+        or args.gone_every < 0
+        or not math.isfinite(args.latency_ms)
+        or (
+            args.max_seconds is not None
+            and (args.max_seconds < 0 or not math.isfinite(args.max_seconds))
+        )
+    ):
+        print(
+            "ERROR: numeric load-test values must be non-negative and subscribers positive",
+            file=sys.stderr,
+        )
         return 2
+    if args.cleanup_run_id is not None:
+        try:
+            cleanup_existing_run(
+                args.cleanup_run_id, args.environment, args.target_config
+            )
+        except (OSError, ValueError, RuntimeError) as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 2
+        print(f"Cleaned up load-test run {args.cleanup_run_id}")
+        return 0
     summary = run_load_test(
         subscribers=args.subscribers,
         area_id=args.area_id,
@@ -258,6 +417,9 @@ def main(argv: list[str] | None = None) -> int:
         failure_every=args.failure_every,
         gone_every=args.gone_every,
         max_seconds=args.max_seconds,
+        environment=args.environment,
+        target_config=args.target_config,
+        run_id=args.run_id,
     )
     rendered = json.dumps(summary, ensure_ascii=False, indent=2)
     print(rendered)
