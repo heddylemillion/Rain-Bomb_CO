@@ -63,6 +63,8 @@ def _api_operations() -> list[tuple[str, dict[str, Any]]]:
         (path, op)
         for path, method, op in _operations()
         if path.startswith("/api/v1/") and method == "get"
+        and not path.startswith("/api/v1/admin")
+        and not path.startswith("/api/v1/reports")
     ]
 
 
@@ -126,6 +128,11 @@ def test_the_write_endpoints_and_their_operation_ids() -> None:
         ("post", "/api/v1/push/test"): "send_test_push",
         ("post", "/api/v1/alerts/{alert_id}/ack"): "ack_alert",
         ("post", "/api/v1/chat"): "chat",
+        ("post", "/api/v1/reports"): "create_report",
+        ("post", "/api/v1/admin/login"): "login",
+        ("post", "/api/v1/admin/alerts/{alert_id}/approve"): "approve",
+        ("post", "/api/v1/admin/alerts/{alert_id}/cancel"): "cancel",
+        ("post", "/api/v1/admin/reports/{report_id}/verify"): "verify_report",
     }
 
 

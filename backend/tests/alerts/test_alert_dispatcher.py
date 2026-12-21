@@ -68,6 +68,28 @@ def test_a_sent_alert_goes_to_every_subscription_following_its_area_and_no_other
     assert one.last_success_at == NOW
 
 
+def test_scoped_dispatch_only_uses_the_selected_alert_and_subscriptions(seeded: Session) -> None:
+    selected_subscription = add_subscription(seeded, "selected", [990101])
+    add_subscription(seeded, "not-selected", [990101])
+    selected_alert = add_alert(seeded, add_score(seeded, 990101))
+    add_alert(seeded, add_score(seeded, 990102))
+    sender = FakeSender()
+
+    report = dispatch(
+        seeded,
+        sender,
+        now=NOW,
+        settings=delivery_settings(),
+        templates=get_templates(),
+        alert_ids={selected_alert.id},
+        subscription_ids={selected_subscription.id},
+    )
+
+    assert report.alerts == 1
+    assert report.sent == 1
+    assert sender.endpoints() == [selected_subscription.endpoint]
+
+
 @pytest.mark.parametrize("status", ["pending_review", "cancelled", "expired"])
 def test_only_sent_alerts_are_pushed(seeded: Session, status: str) -> None:
     add_subscription(seeded, "one", [990101])
@@ -106,7 +128,7 @@ def test_an_urgent_push_is_high_urgency_needs_interaction_and_is_labelled_simula
     assert payload["computed_at"] == "2026-12-09T10:07:00Z"
     # Iron rule 2: the simulated label is on the notification itself.
     assert payload["title"].startswith(LABEL)
-    assert "ตำบลสมมติหนึ่ง" in payload["title"]
+    assert "พื้นที่ทดสอบ 1 (ใกล้วัดบางเตยใน)" in payload["title"]
     assert payload["body"] == LABEL + "ย้ายของขึ้นที่สูง"
 
 

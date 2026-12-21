@@ -251,17 +251,22 @@ def _dispatch_alert(
     settings: DeliverySettings,
     templates: ActionTemplates,
     report: DispatchReport,
+    subscription_ids: set[int] | None,
 ) -> None:
     # Plain values, read once: rows expire at every commit and may be deleted meanwhile.
-    subscriptions = session.execute(
-        select(
-            PushSubscription.id,
-            PushSubscription.endpoint,
-            PushSubscription.p256dh,
-            PushSubscription.auth,
+    subscription_query = select(
+        PushSubscription.id,
+        PushSubscription.endpoint,
+        PushSubscription.p256dh,
+        PushSubscription.auth,
+    ).where(PushSubscription.area_ids.contains([view.area_id]))
+    if subscription_ids is not None:
+        subscription_query = subscription_query.where(
+            PushSubscription.id.in_(subscription_ids)
         )
+    subscriptions = session.execute(
+        subscription_query
         # area_ids @> ARRAY[area]: served by the GIN index on area_ids.
-        .where(PushSubscription.area_ids.contains([view.area_id]))
         .order_by(PushSubscription.id)
     ).all()
     deliveries = {
@@ -336,18 +341,23 @@ def dispatch(
     now: datetime,
     settings: DeliverySettings,
     templates: ActionTemplates,
+    alert_ids: set[int] | None = None,
+    subscription_ids: set[int] | None = None,
 ) -> DispatchReport:
     """Push every sent alert to every subscription it is due for. Commits as it goes."""
     if now.utcoffset() is None:
         raise ValueError("now must carry a time zone")
-    rows = session.execute(
+    alert_query = (
         select(Alert, Area.name_th, RiskScore)
         .join(Area, Area.id == Alert.area_id)
         .join(RiskScore, RiskScore.id == Alert.risk_score_id)
         .where(Alert.status == "sent")
         # Urgent alerts first.
         .order_by(case((Alert.tier == "high", 0), else_=1), Alert.id)
-    ).all()
+    )
+    if alert_ids is not None:
+        alert_query = alert_query.where(Alert.id.in_(alert_ids))
+    rows = session.execute(alert_query).all()
     views = [_view(alert, name, score) for alert, name, score in rows]
     session.rollback()  # end the read; every push gets its own transaction
     report = DispatchReport(alerts=len(views))
@@ -369,6 +379,7 @@ def dispatch(
             settings=settings,
             templates=templates,
             report=report,
+            subscription_ids=subscription_ids,
         )
     if report.sent or report.failed or report.gone:
         logger.info(

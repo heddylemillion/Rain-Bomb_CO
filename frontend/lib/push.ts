@@ -151,7 +151,14 @@ async function subscribeWithKey(
       await subscription.unsubscribe();
       subscription = null;
     }
-    subscription ??= await manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    if (!subscription) {
+      try {
+        subscription = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return { status: "failed" };
+        throw error;
+      }
+    }
     const body = subscribeBody(subscription.toJSON(), areaIds);
     const saved = await api.subscribePush(body);
     return { status: "on", endpoint: body.endpoint, areaIds: saved.area_ids };

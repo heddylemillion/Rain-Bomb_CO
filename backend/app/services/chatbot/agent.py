@@ -15,12 +15,11 @@ from anthropic.types import (
     ToolResultBlockParam,
     ToolUnionParam,
 )
-from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.models import ChatLog
+from app.core.pii import redact_payload
 from app.schemas.chat import ChatRequest
 from app.services.alerts.templates_th import TemplateError
 from app.services.chatbot.rag.embeddings import EmbeddingError
@@ -30,7 +29,6 @@ logger = logging.getLogger(__name__)
 SYSTEM_PROMPT_PATH = Path(__file__).resolve().parent / "prompts" / "system_th.md"
 MAX_TOOL_ROUNDS = 5
 MAX_TOKENS = 1200
-MAX_HISTORY_TURNS = 6
 
 TOOLS: list[ToolUnionParam] = [
     {
@@ -105,7 +103,7 @@ class ChatbotError(RuntimeError):
 
 @dataclass
 class ChatRun:
-    """Metadata collected for ChatLog while the response is streamed."""
+    """Tool facts collected while validating the streamed response."""
 
     tools_called: list[dict[str, Any]] = field(default_factory=list)
     data_version: str | None = None
@@ -155,25 +153,7 @@ async def stream_answer(
         if request.area_id is not None
         else ""
     )
-    try:
-        history = db.scalars(
-            select(ChatLog)
-            .where(ChatLog.session_id == str(request.session_id))
-            .order_by(ChatLog.created_at.desc(), ChatLog.id.desc())
-            .limit(MAX_HISTORY_TURNS)
-        ).all()
-    except SQLAlchemyError as error:
-        logger.exception("Could not load chatbot conversation history")
-        raise ChatbotError("conversation history could not be loaded") from error
-    messages: list[MessageParam] = []
-    for turn in reversed(history):
-        messages.extend(
-            [
-                {"role": "user", "content": turn.question},
-                {"role": "assistant", "content": turn.answer},
-            ]
-        )
-    messages.append({"role": "user", "content": request.message + context})
+    messages: list[MessageParam] = [{"role": "user", "content": request.message + context}]
 
     async with _client(settings) as client:
         for _ in range(MAX_TOOL_ROUNDS):
@@ -197,7 +177,7 @@ async def stream_answer(
                 try:
                     result = execute_tool(block.name, block.input, db=db, now=now)
                 except (SQLAlchemyError, EmbeddingError, TemplateError) as error:
-                    logger.exception("Chatbot tool failed: %s", block.name)
+                    logger.error("Chatbot tool failed: %s (%s)", block.name, type(error).__name__)
                     result = {
                         "status": "error",
                         "message": "เครื่องมืออ่านข้อมูลไม่สำเร็จ โปรดแจ้งว่าข้อมูลส่วนนี้ยังตรวจสอบไม่ได้",
@@ -212,7 +192,10 @@ async def stream_answer(
                     {
                         "type": "tool_result",
                         "tool_use_id": block.id,
-                        "content": json.dumps(result, ensure_ascii=False),
+                        "content": json.dumps(
+                            redact_payload(result, settings.emergency_number_list),
+                            ensure_ascii=False,
+                        ),
                         "is_error": result.get("status") == "error",
                     }
                 )

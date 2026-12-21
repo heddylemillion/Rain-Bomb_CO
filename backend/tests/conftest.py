@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import fakeredis
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -163,6 +164,10 @@ def _isolate_settings_and_logging(monkeypatch: pytest.MonkeyPatch) -> Iterator[N
     get_settings.cache_clear()
     require_test_engine()
     get_settings.cache_clear()  # the guard read them; the test may still change the env
+    from app.core import rate_limit
+
+    fake_redis = fakeredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr(rate_limit, "get_redis_client", lambda: fake_redis)
     yield
     root.setLevel(level)
     for handler in [h for h in root.handlers if h.get_name() == HANDLER_NAME]:

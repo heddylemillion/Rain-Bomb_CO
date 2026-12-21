@@ -7,13 +7,17 @@ dependencies = [
     "alembic>=1.20.1",
     "anthropic>=2.20.0",
     "apscheduler>=3.11,<4",
+    "bcrypt>=5.0.0",
     "fastapi>=0.165.2",
     "geoalchemy2>=0.21.0",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "pyjwt>=2.10.1",
+    "python-multipart>=0.0.20",
     "pywebpush>=2.5,<3",
     "pyyaml>=6.0.4",
+    "redis>=5.0,<7",
     "sentence-transformers>=6.3.0",
     "sqlalchemy>=2.1.10",
     "uvicorn[standard]>=0.56.0",
@@ -21,6 +25,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "fakeredis[lua]>=2.23",
     "httpx2>=2.18.1",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
@@ -53,3 +58,5 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "-m 'not live'"
+markers = ["live: calls the configured OpenRouter model"]

@@ -23,6 +23,7 @@
 
 review_status: draft
 reviewed_by: null
+reviewed_at: null
 
 # Put in front of the push title and body when the score is built from simulated data
 # (iron rule 2).

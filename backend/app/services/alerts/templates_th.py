@@ -98,13 +98,27 @@ def local_time(moment: datetime) -> str:
 
 class ActionTemplates(_Strict):
     review_status: Literal["draft", "reviewed"]
-    reviewed_by: str | None = None
+    reviewed_by: str | None = Field(default=None, max_length=200)
+    reviewed_at: str | None = Field(default=None, max_length=40)
     simulated_prefix: str = Field(min_length=1, max_length=40)
     alerts: dict[AlertTier, dict[str, Template]]
     test_notification: TestTemplate
 
     @model_validator(mode="after")
     def _complete_and_safe(self) -> "ActionTemplates":
+        if self.review_status == "reviewed":
+            reviewer = self.reviewed_by
+            timestamp = self.reviewed_at
+            if not reviewer or not reviewer.strip() or not timestamp:
+                raise ValueError("reviewed templates need non-empty reviewed_by and reviewed_at")
+            try:
+                reviewed_at = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            except ValueError as error:
+                raise ValueError("reviewed_at must be an ISO 8601 timestamp") from error
+            if reviewed_at.utcoffset() is None:
+                raise ValueError("reviewed_at must include a timezone")
+        if self.review_status == "draft" and (self.reviewed_by or self.reviewed_at):
+            raise ValueError("draft templates must not claim expert review")
         tiers: tuple[AlertTier, ...] = ("medium", "high")
         for tier in tiers:
             if DEFAULT_USER_TYPE not in self.alerts.get(tier, {}):

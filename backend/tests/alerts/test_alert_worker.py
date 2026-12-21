@@ -107,7 +107,7 @@ def test_a_failing_alert_policy_keeps_the_score(
 def test_the_dispatch_job_runs_every_minute_without_overlap() -> None:
     built = build_scheduler([MockAdapter()], _settings(), sender=FakeSender())
     jobs = {job.id: job for job in built.get_jobs()}
-    assert set(jobs) == {"ingest_and_score", "dispatch_alerts"}
+    assert set(jobs) == {"ingest_and_score", "dispatch_alerts", "chat_audit_retention"}
     job = jobs["dispatch_alerts"]
     assert timedelta(minutes=1) == DISPATCH_INTERVAL
     assert job.trigger.interval == DISPATCH_INTERVAL
@@ -141,6 +141,7 @@ def test_a_crashing_dispatch_run_is_logged_and_the_next_one_still_runs(
 ) -> None:
     monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0004", "0004"))
     monkeypatch.setattr(scheduler, "get_sessionmaker", lambda: lambda: NoSession())
+    monkeypatch.setattr(scheduler, "_record_health", lambda *_a: None)
 
     def crash(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("database went away")
@@ -154,6 +155,7 @@ def test_a_crashing_dispatch_run_is_logged_and_the_next_one_still_runs(
 def test_a_dispatch_run_passes_the_sender_and_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0004", "0004"))
     monkeypatch.setattr(scheduler, "get_sessionmaker", lambda: lambda: NoSession())
+    monkeypatch.setattr(scheduler, "_record_health", lambda *_a: None)
     seen: dict[str, object] = {}
 
     def record(_session: object, sender: object, **kwargs: object) -> object:

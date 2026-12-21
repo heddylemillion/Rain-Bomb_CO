@@ -76,7 +76,7 @@ class FakeClient:
         return None
 
 
-def test_agent_executes_tool_calls_and_streams_each_model_turn(
+def test_agent_executes_tool_calls_without_loading_legacy_chat_history(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake_client = FakeClient()
@@ -122,10 +122,11 @@ def test_agent_executes_tool_calls_and_streams_each_model_turn(
     assert chunks == ["กำลังอ่านข้อมูล ", "คะแนนจากระบบ"]
     assert len(fake_client.messages.requests) == 2
     assert fake_client.messages.requests[0]["model"] == "test-model"
-    assert fake_client.messages.requests[0]["messages"][:2] == [
-        {"role": "user", "content": "คำถามก่อนหน้า"},
-        {"role": "assistant", "content": "คำตอบก่อนหน้า"},
-    ]
+    assert fake_client.messages.requests[0]["messages"][0] == {
+        "role": "user",
+        "content": "ขอคะแนน\n\n[รหัสตำบลที่ผู้ใช้เลือก: 990101]",
+    }
+    assert "คำถามก่อนหน้า" not in str(fake_client.messages.requests[0]["messages"])
     assert run.data_version == "risk-v1"
     assert run.tools_called[0]["result"]["score"] == 87
 

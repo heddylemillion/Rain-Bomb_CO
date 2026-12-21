@@ -34,6 +34,12 @@ def b64decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
+@pytest.fixture(autouse=True)
+def _no_vapid_in_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"):
+        monkeypatch.delenv(key, raising=False)
+
+
 def settings(**values: object) -> Settings:
     return Settings(
         _env_file=None,  # type: ignore[call-arg]

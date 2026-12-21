@@ -2,9 +2,11 @@ from datetime import timedelta
 
 import pytest
 from conftest import upgrade
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 
 from app.core.config import Settings
+from app.models import ChatAudit
+from app.services.chat_audit_retention import delete_expired_chat_audits
 from app.services.ingestion.mock import MockAdapter
 from app.services.risk_engine.config import RiskConfigError
 from app.workers import scheduler
@@ -30,14 +32,52 @@ def test_the_job_runs_every_interval_without_overlap_and_catches_up() -> None:
     assert job.coalesce is True  # missed runs collapse into one ...
     assert job.misfire_grace_time is None  # ... which still runs, however late
     assert job.next_run_time is not None  # the first cycle runs right away
+    assert {job.id for job in built.get_jobs()} >= {
+        "dispatch_alerts",
+        "chat_audit_retention",
+    }
+
+
+def test_chat_audit_retention_deletes_records_at_90_days(db_session) -> None:
+    from datetime import UTC, datetime
+
+    now = datetime(2026, 12, 20, tzinfo=UTC)
+    db_session.add_all(
+        [
+            ChatAudit(
+                request_id="expired",
+                category="normal",
+                created_at=now - timedelta(days=91),
+            ),
+            ChatAudit(
+                request_id="boundary",
+                category="emergency",
+                created_at=now - timedelta(days=90),
+            ),
+            ChatAudit(
+                request_id="recent",
+                category="normal",
+                created_at=now - timedelta(days=89),
+            ),
+        ]
+    )
+    db_session.commit()
+
+    delete_expired_chat_audits(db_session, now=now)
+    db_session.commit()
+
+    retained = db_session.scalars(
+        select(ChatAudit.request_id).order_by(ChatAudit.request_id)
+    ).all()
+    assert retained == ["recent"]
 
 
 def test_schema_revisions_report_a_database_behind_the_code(migration_database: Engine) -> None:
     upgrade(migration_database, "0001")
     current, head = schema_revisions(migration_database)
-    assert (current, head) == ("0001", "0004")
+    assert (current, head) == ("0001", "0006")
     upgrade(migration_database)
-    assert schema_revisions(migration_database) == ("0004", "0004")
+    assert schema_revisions(migration_database) == ("0006", "0006")
 
 
 def test_a_cycle_is_skipped_while_the_schema_is_behind(
@@ -64,6 +104,7 @@ def test_a_cycle_with_failed_areas_is_reported_as_failed(
 ) -> None:
     monkeypatch.setattr(scheduler, "schema_revisions", lambda _engine: ("0002", "0002"))
     monkeypatch.setattr(scheduler, "run_cycle", lambda *a, **k: report)
+    monkeypatch.setattr(scheduler, "_record_health", lambda *_a: None)
 
     class NoSession:
         def __enter__(self) -> object:

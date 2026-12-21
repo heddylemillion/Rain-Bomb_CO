@@ -16,7 +16,9 @@ services:
       context: .
       dockerfile_inline: |
         FROM postgres:16-trixie
-        RUN apt-get update \
+        COPY db-healthcheck.sh /usr/local/bin/db-healthcheck.sh
+        RUN chmod 0755 /usr/local/bin/db-healthcheck.sh \
+         && apt-get update \
          && apt-get install -y --no-install-recommends \
               postgresql-16-postgis-3 \
               postgresql-16-postgis-3-scripts \
@@ -37,24 +39,30 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      # -h 127.0.0.1 forces TCP. The temporary server that runs the init scripts listens
-      # on a unix socket only, so this cannot pass before the extensions exist.
-      # Health checks here run every start_interval until the service is healthy, then
-      # every interval; the long interval keeps `docker compose logs` readable.
-      test:
-        [
-          "CMD-SHELL",
-          "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -tAc 'SELECT 1'",
-        ]
+      # The script first checks TCP auth, then repairs the password via the local socket
+      # only if needed. The timeout allows for that one-time role update on old volumes.
+      test: ["CMD", "/usr/local/bin/db-healthcheck.sh"]
       interval: 30s
-      timeout: 3s
+      timeout: 10s
       retries: 5
       start_period: 30s
       start_interval: 2s
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   backend:
     build: ./backend
-    command: sh -c "uv sync --locked && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app"
+    command:
+      - sh
+      - -c
+      - exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app --proxy-headers --forwarded-allow-ips "$$TRUSTED_PROXY_IPS"
     init: true
     env_file:
       - path: .env
@@ -64,6 +72,8 @@ services:
       # on the host.
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
+      RATE_LIMIT_REDIS_URL: redis://redis:6379/0
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
       # File events do not reliably cross the bind mount on macOS, so the reloader polls.
       WATCHFILES_FORCE_POLLING: "true"
     ports:
@@ -75,6 +85,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 30s
@@ -85,7 +97,7 @@ services:
 
   worker:
     build: ./backend
-    command: sh -c "uv sync --locked && exec python -m app.workers.scheduler"
+    command: python -m app.workers.scheduler
     init: true
     env_file:
       - path: .env

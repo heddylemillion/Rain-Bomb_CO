@@ -13,6 +13,10 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+backend/data/uploads/
+backend/data/load_test_targets.json
+backend/data/seed/action_templates_review.csv
+backups/
 
 # Node / Next.js
 node_modules/

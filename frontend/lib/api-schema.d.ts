@@ -4,6 +4,166 @@
  */
 
 export interface paths {
+    "/api/v1/admin/alerts/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pending alert reviews
+         * @description List urgent alerts waiting for human approval.
+         */
+        get: operations["pending_alerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/alerts/{alert_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve alert
+         * @description Move a pending-review alert to sent and record the approving admin.
+         */
+        post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/alerts/{alert_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel alert
+         * @description Cancel a pending or sent alert and remove it from active delivery.
+         */
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin login
+         * @description Verify an admin password and issue a short-lived bearer JWT.
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin metrics
+         * @description Calculate verified report, hit/false-alarm, acknowledgement and latency metrics.
+         */
+        get: operations["metrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Community reports
+         * @description List all community reports, newest first.
+         */
+        get: operations["reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export verified report labels
+         * @description Download verified community reports as CSV labels.
+         */
+        get: operations["export_reports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports/{report_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify report
+         * @description Mark one community report as verified for use as a label.
+         */
+        post: operations["verify_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts/active": {
         parameters: {
             query?: never;
@@ -179,6 +339,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a flood report
+         * @description Create one resident flood report, optionally linked to the latest alert.
+         */
+        post: operations["create_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risk/latest": {
         parameters: {
             query?: never;
@@ -248,7 +428,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Freshness of sources and scores
+         * System health and freshness of sources and scores
          * @description Freshness of each source and each area's latest score. Needs no login.
          */
         get: operations["get_status"];
@@ -406,6 +586,227 @@ export interface components {
              * @description Newest first
              */
             items: components["schemas"]["ActiveAlert"][];
+        };
+        /** AdminActionResponse */
+        AdminActionResponse: {
+            /** Approved By */
+            approved_by?: number | null;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Status */
+            status?: string | null;
+            /** Verified */
+            verified?: boolean | null;
+        };
+        /** AdminAlertAction */
+        AdminAlertAction: Record<string, never>;
+        /** AdminLoginRequest */
+        AdminLoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** AdminLoginResponse */
+        AdminLoginResponse: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /** Email */
+            email: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Role */
+            role: string;
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type: "bearer";
+        };
+        /** AdminMetrics */
+        AdminMetrics: {
+            /** Ack Rate */
+            ack_rate: number;
+            /** Average Ack Minutes */
+            average_ack_minutes: number | null;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * False Alarm Rate
+             * @description Share of linked verified reports that report no flooding
+             */
+            false_alarm_rate: number;
+            /**
+             * Flooded Report Count
+             * @description Verified flooded reports linked to an alert that was sent
+             */
+            flooded_report_count: number;
+            /**
+             * Hit Rate
+             * @description Share of linked verified reports that confirm flooding
+             */
+            hit_rate: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /**
+             * Not Flooded Report Count
+             * @description Verified not-flooded reports linked to an alert that was sent
+             */
+            not_flooded_report_count: number;
+            /** Report Count */
+            report_count: number;
+            /** Verified Report Count */
+            verified_report_count: number;
+        };
+        /** AdminPendingAlert */
+        AdminPendingAlert: {
+            /** Area Id */
+            area_id: number;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Message Th */
+            message_th: string;
+            /** Risk Score Id */
+            risk_score_id: number;
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "medium" | "high";
+        };
+        /** AdminPendingAlerts */
+        AdminPendingAlerts: {
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Items */
+            items: components["schemas"]["AdminPendingAlert"][];
+        };
+        /** AdminReportItem */
+        AdminReportItem: {
+            /** Alert Id */
+            alert_id: number | null;
+            /** Area Id */
+            area_id: number;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Depth Cm */
+            depth_cm: number | null;
+            /** Flooded */
+            flooded: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Photo Url */
+            photo_url: string | null;
+            /** Verified */
+            verified: boolean;
+        };
+        /** AdminReportList */
+        AdminReportList: {
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Items */
+            items: components["schemas"]["AdminReportItem"][];
         };
         /**
          * AreaCollection
@@ -629,6 +1030,23 @@ export interface components {
              */
             stale_inputs: string[] | null;
         };
+        /** Body_create_report */
+        Body_create_report: {
+            /** Alert Id */
+            alert_id?: number | null;
+            /** Area Id */
+            area_id: number;
+            /** Depth Cm */
+            depth_cm?: number | null;
+            /** Flooded */
+            flooded: boolean;
+            /** Lat */
+            lat?: number | null;
+            /** Lon */
+            lon?: number | null;
+            /** Photo */
+            photo?: string | null;
+        };
         /** ChatRequest */
         ChatRequest: {
             /** Area Id */
@@ -640,6 +1058,67 @@ export interface components {
              * Format: uuid
              */
             session_id: string;
+        };
+        /** CommunityReportResponse */
+        CommunityReportResponse: {
+            /** Alert Id */
+            alert_id: number | null;
+            /** Area Id */
+            area_id: number;
+            /**
+             * Computed At
+             * Format: date-time
+             * @description UTC timestamp associated with this data; risk uses the stored score time
+             * @example 2026-12-12T08:30:00Z
+             */
+            computed_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Depth Cm */
+            depth_cm: number | null;
+            /** Flooded */
+            flooded: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Is Simulated
+             * @description True when the represented data is simulated
+             * @example true
+             * @example false
+             */
+            is_simulated: boolean;
+            /** Lat */
+            lat: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Photo Url */
+            photo_url: string | null;
+            /** Verified */
+            verified: boolean;
+        };
+        /**
+         * ComponentHealthStatus
+         * @description Safe, cached status for one named system component.
+         */
+        ComponentHealthStatus: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Detail
+             * @enum {string}
+             */
+            detail: "healthy" | "stale" | "unreachable" | "not_checked" | "not_configured" | "failed" | "provider_error" | "dispatch_error";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded" | "down";
         };
         /** CompoundComponent */
         CompoundComponent: {
@@ -1231,7 +1710,7 @@ export interface components {
         };
         /**
          * StatusResponse
-         * @description System status: how fresh each data source and each area's score is.
+         * @description System component health and freshness of each source and area's score.
          */
         StatusResponse: {
             /** Areas */
@@ -1241,6 +1720,10 @@ export interface components {
              * Format: date-time
              */
             checked_at: string;
+            /** Components */
+            components: {
+                [key: string]: components["schemas"]["ComponentHealthStatus"];
+            };
             /**
              * Computed At
              * Format: date-time
@@ -1248,6 +1731,8 @@ export interface components {
              * @example 2026-12-12T08:30:00Z
              */
             computed_at: string;
+            /** Data As Of */
+            data_as_of: string | null;
             /**
              * Is Simulated
              * @description True when the represented data is simulated
@@ -1255,6 +1740,11 @@ export interface components {
              * @example false
              */
             is_simulated: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "ok" | "degraded" | "down";
             /** Sources */
             sources: components["schemas"]["SourceStatus"][];
             /** Stale Threshold Minutes */
@@ -1314,6 +1804,269 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    pending_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPendingAlerts"];
+                };
+            };
+        };
+    };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminAlertAction"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminActionResponse"];
+                };
+            };
+            /** @description Alert not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alert cannot be approved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminAlertAction"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminActionResponse"];
+                };
+            };
+            /** @description Alert not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Alert cannot be cancelled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminLoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMetrics"];
+                };
+            };
+        };
+    };
+    reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminReportList"];
+                };
+            };
+        };
+    };
+    export_reports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified community labels in CSV format */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    verify_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AdminAlertAction"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminActionResponse"];
+                };
+            };
+            /** @description Report not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_active_alerts: {
         parameters: {
             query?: {
@@ -1481,6 +2234,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Service Unavailable */
@@ -1658,6 +2420,48 @@ export interface operations {
             };
         };
     };
+    create_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_report"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_latest_risk: {
         parameters: {
             query?: never;
@@ -1780,6 +2584,15 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusResponse"];
+                };
+            };
+            /** @description Database is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

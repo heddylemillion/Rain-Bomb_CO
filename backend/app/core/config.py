@@ -1,3 +1,4 @@
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -26,6 +27,18 @@ class Settings(BaseSettings):
     )
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    # "json" for structured single-line logs, or "text" for plain human-readable lines.
+    log_format: Literal["json", "text"] = "json"
+    # Optional HTTPS webhook that receives sanitized unhandled-exception JSON events.
+    error_tracking_webhook_url: str = ""
+
+    # Per-client shared Redis rate limits for public write endpoints (0 disables).
+    chat_rate_limit_requests: int = Field(default=20, ge=0)
+    chat_rate_limit_window_seconds: int = Field(default=60, gt=0)
+    report_rate_limit_requests: int = Field(default=10, ge=0)
+    report_rate_limit_window_seconds: int = Field(default=60, gt=0)
+    rate_limit_redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
+    trusted_proxy_ips: str = ""
 
     # The same POSTGRES_* variables that create the database in the db service.
     postgres_user: str
@@ -43,6 +56,8 @@ class Settings(BaseSettings):
     # stamped at the end of its hour, so this must exceed 60 minutes plus the ingest interval
     # plus the source's publication delay.
     stale_threshold_minutes: int = Field(default=90, gt=0)
+    scheduler_stale_minutes: int = Field(default=30, gt=0)
+    rain_data_stale_minutes: int = Field(default=90, gt=0)
     # Comma-separated adapter names, in order of preference (see services/ingestion/registry.py).
     ingest_adapters: str = "mock"
     # Scenario of the mock adapter: normal or rain_bomb. The worker's --scenario overrides it.
@@ -87,10 +102,30 @@ class Settings(BaseSettings):
         "*.notify.windows.com"
     )
 
+    # Admin dashboard (Phase 8). JWT_SECRET is required only when an admin endpoint is used.
+    jwt_secret: SecretStr = SecretStr("")
+    jwt_expiry_minutes: int = Field(default=480, gt=0)
+    report_upload_dir: str = "data/uploads"
+    admin_email: str = ""
+    admin_password: SecretStr = SecretStr("")
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _accept_any_letter_case(cls, value: object) -> object:
         return value.upper() if isinstance(value, str) else value
+
+    @field_validator("trusted_proxy_ips")
+    @classmethod
+    def _validate_trusted_proxy_ips(cls, value: str) -> str:
+        proxies = [proxy.strip() for proxy in value.split(",") if proxy.strip()]
+        for proxy in proxies:
+            try:
+                network = ipaddress.ip_network(proxy, strict=False)
+            except ValueError as error:
+                raise ValueError("TRUSTED_PROXY_IPS must contain IP addresses or CIDRs") from error
+            if network.prefixlen == 0:
+                raise ValueError("TRUSTED_PROXY_IPS must not trust every IP")
+        return ",".join(proxies)
 
     @field_validator("emergency_numbers")
     @classmethod

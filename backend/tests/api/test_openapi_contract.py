@@ -1,5 +1,7 @@
 from typing import Any
 
+import pytest
+
 from app.main import app
 
 HEALTH_EXCEPTION = "/health"
@@ -53,6 +55,16 @@ def test_every_successful_json_response_has_metadata_except_health() -> None:
         assert {"computed_at", "is_simulated"} <= set(properties)
         assert properties["computed_at"].get("examples")
         assert properties["is_simulated"].get("examples")
+
+
+@pytest.mark.parametrize(
+    "name", ["CommunityReportResponse", "AdminReportItem", "AdminPendingAlert"]
+)
+def test_phase_eight_items_carry_metadata(name: str) -> None:
+    properties = app.openapi()["components"]["schemas"][name]["properties"]
+    assert {"computed_at", "is_simulated"} <= set(properties)
+    assert properties["computed_at"].get("examples")
+    assert properties["is_simulated"].get("examples")
 
 
 def test_phase_four_routes_are_registered() -> None:

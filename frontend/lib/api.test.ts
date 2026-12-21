@@ -303,6 +303,21 @@ describe("request options", () => {
 });
 
 describe("errors", () => {
+  it("returns the status body for a 503 database outage", async () => {
+    const body = {
+      mode: "down",
+      components: {
+        database: {
+          status: "down",
+          detail: "unreachable",
+          checked_at: "2026-12-20T06:00:00Z",
+        },
+      },
+    };
+    const { client } = setup(jsonResponse(body, { status: 503 }));
+    await expect(client.getStatus()).resolves.toMatchObject(body);
+  });
+
   it("turns a JSON error into an ApiError with the backend's detail", async () => {
     const { client } = setup(jsonResponse({ detail: "area 1 not found" }, { status: 404 }));
     const error = await client.getRisk(1).catch((e: unknown) => e);
@@ -327,7 +342,7 @@ describe("errors", () => {
 
   it("copes with an error body that is not JSON", async () => {
     const { client } = setup(new Response("<html>bad gateway</html>", { status: 502, statusText: "Bad Gateway" }));
-    const error = (await client.getStatus().catch((e: unknown) => e)) as ApiError;
+    const error = (await client.getRisk(1).catch((e: unknown) => e)) as ApiError;
     expect(error).toBeInstanceOf(ApiError);
     expect(error.status).toBe(502);
     expect(error.detail).toBeNull();
@@ -351,8 +366,8 @@ describe("errors", () => {
 
   it("still says what failed when there is no status text (HTTP/2)", async () => {
     const { client } = setup(new Response("", { status: 503, statusText: "" }));
-    const error = (await client.getStatus().catch((e: unknown) => e)) as ApiError;
-    expect(error.message).toBe(`GET ${BASE}/api/v1/status failed: 503`);
+    const error = (await client.getRisk(1).catch((e: unknown) => e)) as ApiError;
+    expect(error.message).toBe(`GET ${BASE}/api/v1/risk/1 failed: 503`);
   });
 
   it("lets a network failure through unchanged", async () => {

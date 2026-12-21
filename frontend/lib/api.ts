@@ -38,6 +38,12 @@ export type PushTestResponse = Schemas["PushTestResponse"];
 export type AckRequest = Schemas["AckRequest"];
 export type AckResponse = Schemas["AckResponse"];
 export type ChatRequest = Schemas["ChatRequest"];
+export type CommunityReportResponse = Schemas["CommunityReportResponse"];
+export type AdminLoginRequest = Schemas["AdminLoginRequest"];
+export type AdminLoginResponse = Schemas["AdminLoginResponse"];
+export type AdminPendingAlerts = Schemas["AdminPendingAlerts"];
+export type AdminReportList = Schemas["AdminReportList"];
+export type AdminMetrics = Schemas["AdminMetrics"];
 
 type Method = "get" | "post" | "delete";
 
@@ -127,6 +133,7 @@ export function createApiClient(options: ApiClientOptions) {
     path: P,
     params: Params<Operation<M, P>>,
     init?: RequestInit,
+    acceptedStatuses: readonly number[] = [],
   ): Promise<Ok<Operation<M, P>>> {
     const verb = method.toUpperCase();
     const pathParams = (params.path ?? {}) as Record<string, string | number | undefined>;
@@ -157,7 +164,7 @@ export function createApiClient(options: ApiClientOptions) {
       headers,
       ...(body === undefined ? {} : { body }),
     });
-    if (!response.ok) {
+    if (!response.ok && !acceptedStatuses.includes(response.status)) {
       const detail = await errorDetail(response);
       throw new ApiError(response.status, response.statusText, detail, url, verb);
     }
@@ -196,6 +203,43 @@ export function createApiClient(options: ApiClientOptions) {
     return response;
   }
 
+  async function submitReport(body: FormData, init?: RequestInit): Promise<CommunityReportResponse> {
+    const url = `${base}/api/v1/reports`;
+    const headers = new Headers(options.init?.headers);
+    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+    headers.delete("content-type");
+    const response = await doFetch(url, {
+      ...options.init,
+      ...init,
+      method: "POST",
+      headers,
+      body,
+    });
+    if (!response.ok) {
+      const detail = await errorDetail(response);
+      throw new ApiError(response.status, response.statusText, detail, url, "POST");
+    }
+    return (await response.json()) as CommunityReportResponse;
+  }
+
+  async function adminFetchCsv(token: string, init?: RequestInit): Promise<string> {
+    const url = `${base}/api/v1/admin/reports/export`;
+    const headers = new Headers(options.init?.headers);
+    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+    headers.set("authorization", `Bearer ${token}`);
+    const response = await doFetch(url, {
+      ...options.init,
+      ...init,
+      method: "GET",
+      headers,
+    });
+    if (!response.ok) {
+      const detail = await errorDetail(response);
+      throw new ApiError(response.status, response.statusText, detail, url, "GET");
+    }
+    return response.text();
+  }
+
   return {
     /** Every area as GeoJSON (boundaries for the map). */
     listAreas: (init?: RequestInit) => get("/api/v1/areas", {}, init),
@@ -224,7 +268,8 @@ export function createApiClient(options: ApiClientOptions) {
       get("/api/v1/alerts/active", { query: { area_id: query.areaId } }, init),
 
     /** Freshness of every data source and every area's score. */
-    getStatus: (init?: RequestInit) => get("/api/v1/status", {}, init),
+    getStatus: (init?: RequestInit) =>
+      call("get", "/api/v1/status", {}, init, [503]),
 
     /**
      * Acknowledge an alert on this device. With this device's push endpoint the
@@ -254,6 +299,57 @@ export function createApiClient(options: ApiClientOptions) {
 
     /** Start a server-sent-event chatbot response. */
     streamChat,
+    /** Submit a community flood report with optional multipart photo. */
+    submitReport,
+    /** Login to the JWT-protected admin dashboard. */
+    loginAdmin: (body: AdminLoginRequest, init?: RequestInit) =>
+      call("post", "/api/v1/admin/login", { body }, init),
+    /** Download verified report labels as CSV. */
+    getAdminReportsCsv: adminFetchCsv,
+    /** Get report verification records for an authenticated admin. */
+    getAdminReports: (token: string, init?: RequestInit) =>
+      call("get", "/api/v1/admin/reports", {}, {
+        ...init,
+        headers: { ...init?.headers, authorization: `Bearer ${token}` },
+      }),
+    /** Verify a community report as an authenticated admin. */
+    verifyAdminReport: (reportId: number, token: string, init?: RequestInit) =>
+      call("post", "/api/v1/admin/reports/{report_id}/verify", {
+        path: { report_id: reportId },
+        body: undefined,
+      }, {
+        ...init,
+        headers: { ...init?.headers, authorization: `Bearer ${token}` },
+      }),
+    /** Get pending alert reviews for an authenticated admin. */
+    getPendingAdminAlerts: (token: string, init?: RequestInit) =>
+      call("get", "/api/v1/admin/alerts/pending", {}, {
+        ...init,
+        headers: { ...init?.headers, authorization: `Bearer ${token}` },
+      }),
+    /** Approve or cancel an urgent alert. */
+    approveAdminAlert: (alertId: number, token: string, init?: RequestInit) =>
+      call("post", "/api/v1/admin/alerts/{alert_id}/approve", {
+        path: { alert_id: alertId },
+        body: undefined,
+      }, {
+        ...init,
+        headers: { ...init?.headers, authorization: `Bearer ${token}` },
+      }),
+    cancelAdminAlert: (alertId: number, token: string, init?: RequestInit) =>
+      call("post", "/api/v1/admin/alerts/{alert_id}/cancel", {
+        path: { alert_id: alertId },
+        body: undefined,
+      }, {
+        ...init,
+        headers: { ...init?.headers, authorization: `Bearer ${token}` },
+      }),
+    /** Get community label and acknowledgement metrics. */
+    getAdminMetrics: (token: string, init?: RequestInit) =>
+      call("get", "/api/v1/admin/metrics", {}, {
+        ...init,
+        headers: { ...init?.headers, authorization: `Bearer ${token}` },
+      }),
   };
 }
 
