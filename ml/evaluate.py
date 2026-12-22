@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import sys
 from pathlib import Path
@@ -20,6 +19,7 @@ from ml.pipeline import (
     require_both_classes,
     require_training_labels,
     temporal_spatial_split,
+    validate_model_manifest,
 )
 
 # ASSUMPTION: a 20-point disagreement is material for offline review; domain experts
@@ -86,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
         training, testing, split = temporal_spatial_split(samples)
         require_both_classes(training, "training")
         require_both_classes(testing, "holdout")
+        dataset_sha256 = validate_model_manifest(
+            args.model, args.dataset, args.horizon_hours
+        )
 
         import lightgbm as lgb
 
@@ -102,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         report: dict[str, Any] = {
             "scope": "offline_experiment_only",
-            "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(),
+            "dataset_sha256": dataset_sha256,
             "horizon_hours": args.horizon_hours,
             "split": split,
             "training_rows": len(training),

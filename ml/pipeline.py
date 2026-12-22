@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 import math
 from dataclasses import dataclass
 from datetime import datetime
@@ -306,3 +308,56 @@ def comparison_rows(
             }
         )
     return rows
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _model_manifest_path(model_path: Path) -> Path:
+    return model_path.with_name(f"{model_path.name}.manifest.json")
+
+
+def write_model_manifest(
+    model_path: Path, dataset_path: Path, horizon_hours: float
+) -> None:
+    if not math.isfinite(horizon_hours) or horizon_hours <= 0:
+        raise ValueError("horizon_hours must be a positive finite number")
+    manifest = {
+        "version": 1,
+        "model_sha256": _file_sha256(model_path),
+        "dataset_sha256": _file_sha256(dataset_path),
+        "horizon_hours": horizon_hours,
+    }
+    _model_manifest_path(model_path).write_text(
+        json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def validate_model_manifest(
+    model_path: Path, dataset_path: Path, horizon_hours: float
+) -> str:
+    manifest_path = _model_manifest_path(model_path)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise ValueError(
+            f"model manifest not found at {manifest_path}; retrain the model"
+        ) from error
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"invalid model manifest at {manifest_path}") from error
+
+    if not isinstance(manifest, dict) or manifest.get("version") != 1:
+        raise ValueError("unsupported or invalid model manifest")
+    if manifest.get("horizon_hours") != horizon_hours:
+        raise ValueError("model manifest horizon does not match evaluation horizon")
+    if manifest.get("model_sha256") != _file_sha256(model_path):
+        raise ValueError("model file does not match its manifest")
+    dataset_sha256 = _file_sha256(dataset_path)
+    if manifest.get("dataset_sha256") != dataset_sha256:
+        raise ValueError("evaluation dataset does not match the model training dataset")
+    return dataset_sha256
