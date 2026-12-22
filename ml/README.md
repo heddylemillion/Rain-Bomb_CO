@@ -24,15 +24,18 @@ uv sync --project ml
 On macOS, LightGBM also needs the OpenMP runtime (`libomp`), which must be
 installed separately with the machine's package manager.
 
-Train an offline LightGBM model. Model files are generated artifacts; keep them
-outside version control:
+Train an offline LightGBM model. Training also writes a `.manifest.json` file
+beside the model. Keep both generated artifacts together and outside version
+control:
 
 ```bash
 uv run --project ml python -m ml.train /path/to/verified_features.csv \
   --horizon-hours 6 --model-out /tmp/rainburst-model.txt
 ```
 
-Evaluate the later-time, held-out-area split and produce SHAP summary and
+Evaluate the exact same CSV used for training; the manifest binds its hash,
+the model hash, and the prediction horizon, and evaluation stops if any differ.
+Evaluation uses a later-time, held-out-area split and produces SHAP summary and
 row-level comparison files:
 
 ```bash

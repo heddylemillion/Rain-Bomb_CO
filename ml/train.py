@@ -13,6 +13,7 @@ from ml.pipeline import (
     require_both_classes,
     require_training_labels,
     temporal_spatial_split,
+    write_model_manifest,
 )
 
 
@@ -50,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         args.model_out.parent.mkdir(parents=True, exist_ok=True)
         model.save_model(str(args.model_out))
+        write_model_manifest(args.model_out, args.dataset, args.horizon_hours)
     except (OSError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2

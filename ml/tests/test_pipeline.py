@@ -5,6 +5,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ml import pipeline
 from ml.pipeline import (
     FEATURE_COLUMNS,
     Sample,
@@ -81,6 +82,21 @@ class DatasetValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "found 29"):
             require_training_labels(rows[:29])
         self.assertEqual(len(require_training_labels(rows)), 30)
+
+    def test_model_manifest_rejects_a_different_evaluation_dataset(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            model_path = root / "model.txt"
+            training_data = root / "training.csv"
+            evaluation_data = root / "evaluation.csv"
+            model_path.write_bytes(b"model artifact")
+            training_data.write_text("training data\n", encoding="utf-8")
+            evaluation_data.write_text("different data\n", encoding="utf-8")
+
+            pipeline.write_model_manifest(model_path, training_data, 6)
+
+            with self.assertRaisesRegex(ValueError, "dataset"):
+                pipeline.validate_model_manifest(model_path, evaluation_data, 6)
 
 
 class EvaluationLogicTests(unittest.TestCase):
